@@ -1,0 +1,52 @@
+{
+  "1": [
+    "Investigator, ask the question that matters for any screening model: at the moment a NEW patient walks in, which columns would already exist, and which would only exist because someone already knew the diagnosis?",
+    "Look closely at Lab_Room. Cross-tabulate it against the target column and count how many different combinations actually occur.",
+    "If one column predicts the target almost perfectly, the model may be memorizing it rather than learning biology. Check whether the room assignment could have been decided before or after the diagnosis, then explain what should happen to that column before training."
+  ],
+  "2": [
+    "Not every number in the file is a measurement. Ask yourself which columns describe the patient and which merely describe the file.",
+    "Look at the column named Unnamed: 0. Where does a column with that name come from when a CSV is read back in?",
+    "That column is a saved row index. If the original rows were sorted by diagnosis category, then position alone carries information about the target. Plot the index against the target and decide how the file should be read or what to exclude."
+  ],
+  "3": [
+    "Some values in this file are not just unusual, they are impossible. Examine each blood measurement for values that no living patient could produce.",
+    "Focus on the ALT column. Sort it and look at the minimum. How many rows share the same strange value, and are they adjacent?",
+    "A repeated impossible value such as a large negative number is usually a sentinel: a placeholder meaning missing or invalid. Left in place, it corrupts means, medians and distances. Decide what it should be converted to before any imputation happens."
+  ],
+  "4": [
+    "A sensor can fail loudly. Compare the typical range of each lab value with its largest values and look for anything wildly out of proportion.",
+    "Study the CHOL column. Compare its maximum with its median, and note how many rows sit far above everything else.",
+    "Extreme values drag the mean and standard deviation, so scaling and distance-based models are pulled off course. Consider a domain bound or an IQR rule to detect them, then decide whether to treat them as missing or to cap them, and what happens next."
+  ],
+  "5": [
+    "Missing data has to go somewhere. Read the starter script and find the exact line where gaps are filled.",
+    "Look for the call that fills missing values with a constant. Which biomarkers does it touch, and is that constant a believable measurement for them?",
+    "Filling with zero invents patients with biologically impossible values. Think about imputers that estimate a plausible value from the data, and about which rows they are allowed to learn from."
+  ],
+  "6": [
+    "Order of operations matters. Write down, step by step, what the starter script does before the split and what it does after.",
+    "Find where fit_transform is called, and compare its position with the call that creates the train and test sets.",
+    "Any statistic learned from the whole dataset, such as an imputation median, carries information from the test set into training. Think about what should be fitted on training data only, and how a pipeline can enforce that automatically."
+  ],
+  "7": [
+    "K-Nearest Neighbors decides who is similar by measuring distance. Ask yourself whether every column contributes to that distance equally.",
+    "List the numeric ranges of a few columns side by side, for example bilirubin, ALP and the row index. Which would dominate a distance calculation?",
+    "When one feature spans hundreds and another spans tens, the larger scale decides the neighbors. Consider a scaler fitted inside the training pipeline, and whether outliers should be handled before scaling."
+  ],
+  "8": [
+    "Computers need numbers, but not every conversion is innocent. Check how the starter script turns categories into numbers, and how it decides who counts as sick.",
+    "Two things to inspect: the encoder used on the feature columns, and the rule that groups diagnosis categories into the binary target, especially the category mentioning suspect blood donors.",
+    "One encoder is meant for target labels, not feature matrices. Separately, a label rule that relies on case-sensitive or substring matching can silently put a category on the wrong side. Print the mapping category by category and verify it explicitly."
+  ],
+  "9": [
+    "Accuracy answers one narrow question. Imagine a model that predicts the same thing for everybody and ask what score it would get.",
+    "Count the target classes, then check how the split is made and which single metric the starter script reports.",
+    "With a heavy majority class, accuracy can look excellent while many sick patients are missed. Think about stratified splitting, about metrics that focus on the positive class, and about which kind of error is more dangerous in screening."
+  ],
+  "10": [
+    "The audit should read like a report an engineer could act on: finding, why it matters, fix. Make sure all nine findings appear.",
+    "Add a corrected pipeline: split first, then handle invalid values, impute, encode and scale inside a pipeline fitted only on training data.",
+    "Close with an evaluation plan suitable for screening: stratified splitting, several metrics beyond accuracy, a confusion matrix, and an explicit argument about the cost of missed patients."
+  ]
+}

@@ -1,0 +1,23 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.db
+*.sqlite*
+
+# node / next
+node_modules/
+.next/
+.next-*/
+out/
+*.tsbuildinfo
+
+# misc
+.DS_Store
+*.log
