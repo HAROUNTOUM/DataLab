@@ -14,9 +14,9 @@ export function Panel({
   id: string;
 }) {
   return (
-    <section aria-labelledby={`${id}-title`} className={`flex min-h-0 flex-col border border-line bg-ink-900/80 backdrop-blur-sm ${className}`}>
-      <header className="flex items-center justify-between gap-3 border-b border-line bg-ink-850 px-4 py-2.5">
-        <h2 id={`${id}-title`} className="font-mono text-[11px] font-medium uppercase tracking-[0.22em] text-muted">
+    <section aria-labelledby={`${id}-title`} className={`flex min-h-0 shrink-0 flex-col overflow-hidden rounded-lg border border-line bg-white ${className}`}>
+      <header className="flex items-center justify-between gap-3 border-b border-line bg-white px-4 py-3">
+        <h2 id={`${id}-title`} className="text-sm font-semibold text-text">
           {title}
         </h2>
         {aside}
@@ -35,7 +35,7 @@ export function Tag({ children, tone = "muted" }: { children: ReactNode; tone?: 
     red: "border-red/50 text-red",
   } as const;
   return (
-    <span className={`inline-block border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${tones[tone]}`}>
+    <span className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${tones[tone]}`}>
       {children}
     </span>
   );

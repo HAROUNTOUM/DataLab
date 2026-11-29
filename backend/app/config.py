@@ -29,12 +29,15 @@ class Settings(BaseSettings):
     # LLM provider defaults. Teams supply only their own API key (and optionally a model).
     llm_default_base_url: str = "https://api.tokenrouter.com/v1"
     llm_default_model: str = "deepseek/deepseek-v4.1-flash-1017-free"
-    # Teams may only point at these hosts, which prevents server-side request forgery.
-    llm_allowed_hosts: list[str] = Field(default_factory=lambda: ["api.tokenrouter.com"])
-    llm_timeout_seconds: float = 90.0
-    # Extra LLM call per question/observation turn; set false to save quota on free tiers.
-    memory_extraction_enabled: bool = True
-    conversation_retention_days: int = 90
+
+    # PROTEUS game (see docs/PROTEUS_PLAN.md)
+    message_limit: int = 30
+    max_members: int = 6
+    self_service_sessions: bool = False
+    key_mode: str = "dev_shared"  # dev_shared: .env keys for every session; team_memory: teams connect their own
+    yani_gruffness: str = "medium"
+    board_public: bool = True
+    groq_api_key: SecretStr | None = None  # dev_shared mode only
     # Developer-only fallback key, used when env == "dev" and a team has no key. Never in prod.
     dev_llm_api_key: SecretStr | None = Field(
         default=None, validation_alias=AliasChoices("TOKENROUTER_API_KEY", "dev_llm_api_key")

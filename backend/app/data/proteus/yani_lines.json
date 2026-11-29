@@ -1,0 +1,70 @@
+{
+  "low": {
+    "greeting_reply": [
+      "Yani. Ask me about a step of the pipeline."
+    ],
+    "deflect": [
+      "Nice try. Back to the project."
+    ],
+    "hot": [
+      "Warmer. Be more specific about what happened and why it matters."
+    ],
+    "cold": [
+      "Not quite. Pick a different step and look for evidence there."
+    ],
+    "busy": [
+      "Hold on, I am answering your teammate."
+    ],
+    "rephrase": [
+      "Be more specific. Which step of the pipeline are you asking about?"
+    ]
+  },
+  "medium": {
+    "greeting_reply": [
+      "Yani. I don't do small talk. Pick a step and ask properly."
+    ],
+    "deflect": [
+      "Nice try. Back to work.",
+      "I have no flags and no patience for that. Which step?"
+    ],
+    "hot": [
+      "Warmer. But 'sort of' is not an answer. Say exactly what happened and why it matters."
+    ],
+    "cold": [
+      "Wrong road. Pick another step and bring evidence."
+    ],
+    "busy": [
+      "One at a time. I am answering your teammate."
+    ],
+    "rephrase": [
+      "Too loose. Which step are you asking about, exactly?",
+      "Ask it properly: pick one step of the pipeline."
+    ]
+  },
+  "high": {
+    "greeting_reply": [
+      "Yani. Spare me the pleasantries. A step. A question. Now."
+    ],
+    "deflect": [
+      "Cute. Try again, and make it about the project.",
+      "You think I have not seen that before? Back to work."
+    ],
+    "hot": [
+      "Warmer. Not good. Exactly what happened, and why does it matter?"
+    ],
+    "cold": [
+      "No. Wrong road. Another step, with evidence this time."
+    ],
+    "busy": [
+      "Wait your turn. Your teammate has the floor."
+    ],
+    "rephrase": [
+      "That question is all over the place. One step. One precise question."
+    ]
+  },
+  "system": {
+    "unavailable": "Yani is unavailable. Try again in a minute. This did not cost you a message.",
+    "closed": "Your team has used all its messages. The session is closed.",
+    "cooldown": "The lab is not answering for a moment. Try again in {seconds} seconds."
+  }
+}

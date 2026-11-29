@@ -1,12 +1,7 @@
 "use client";
 
-import { AppShell } from "@/components/shell/AppShell";
-import { Investigation } from "@/components/Investigation";
+import { Game } from "@/components/game/Game";
 
 export default function Home() {
-  return (
-    <AppShell>
-      <Investigation />
-    </AppShell>
-  );
+  return <Game />;
 }

@@ -1,48 +1,42 @@
 @import "tailwindcss";
 
 @theme {
-  --color-ink-950: #050a14;
-  --color-ink-900: #08101e;
-  --color-ink-850: #0b1526;
-  --color-ink-800: #0f1c33;
-  --color-ink-700: #17294a;
-  --color-line: #1c2d4d;
-  --color-line-strong: #2d4575;
-  --color-text: #d8e3f6;
-  --color-muted: #8397bb;
-  --color-cyan: #46d9ff;
-  --color-green: #3fdc9b;
-  --color-amber: #ffb454;
-  --color-red: #ff6474;
-  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  /* Light, Kaggle-like palette: white surfaces, hairline grey borders, one blue accent. */
+  --color-ink-950: #ffffff;
+  --color-ink-900: #ffffff;
+  --color-ink-850: #f7f8f9;
+  --color-ink-800: #f1f3f4;
+  --color-ink-700: #e8eaed;
+  --color-line: #dadce0;
+  --color-line-strong: #bdc1c6;
+  --color-text: #202124;
+  --color-muted: #5f6368;
+  --color-cyan: #0b7ea6;
+  --color-green: #137333;
+  --color-amber: #b06000;
+  --color-red: #c5221f;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-roboto-mono), ui-monospace, monospace;
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 html {
-  background: var(--color-ink-950);
+  background: #ffffff;
 }
 
 body {
   min-height: 100dvh;
   color: var(--color-text);
   font-family: var(--font-sans);
-  background-color: var(--color-ink-950);
-  /* Case-file atmosphere: a cold glow plus a faint measurement grid. */
-  background-image:
-    radial-gradient(60rem 36rem at 12% -10%, rgb(70 217 255 / 0.1), transparent 60%),
-    radial-gradient(48rem 30rem at 100% 0%, rgb(63 220 155 / 0.05), transparent 55%),
-    linear-gradient(rgb(255 255 255 / 0.018) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.018) 1px, transparent 1px);
-  background-size: auto, auto, 32px 32px, 32px 32px;
-  background-attachment: fixed;
+  font-size: 14px;
+  background-color: #ffffff;
 }
 
 ::selection {
-  background: rgb(70 217 255 / 0.35);
+  background: rgb(32 190 255 / 0.3);
 }
 
 :focus-visible {

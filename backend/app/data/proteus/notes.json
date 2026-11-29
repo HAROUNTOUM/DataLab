@@ -1,0 +1,62 @@
+[
+  {
+    "key": "problem",
+    "facts": "Goal: classify protein sequences into protein families. Every sequence had a known family label.",
+    "fingerprints": []
+  },
+  {
+    "key": "data",
+    "facts": "Data: biological database, about 50,000 sequences, each a string of amino-acid letters plus a family label. About 400 families; the largest has about 3,000 sequences, the smallest about 20.",
+    "fingerprints": [
+      "50,000",
+      "50000",
+      "400 families",
+      "3,000 sequences",
+      "3000 sequences",
+      "20 sequences"
+    ]
+  },
+  {
+    "key": "features",
+    "facts": "Features: Random Forest cannot read raw text, so each sequence became a numeric vector: 20 amino-acid frequencies, 400 dipeptide (pair) frequencies, and sequence length: 421 features.",
+    "fingerprints": [
+      "421",
+      "dipeptide",
+      "20 amino-acid"
+    ]
+  },
+  {
+    "key": "split",
+    "facts": "Split: all sequences shuffled and split randomly 80% train, 10% validation, 10% test. The team believed this was fair. Nobody checked how similar the sequences in different sets were.",
+    "fingerprints": [
+      "80/10/10",
+      "80% train",
+      "shuffled"
+    ]
+  },
+  {
+    "key": "results",
+    "facts": "Results: training accuracy about 100%. Validation and test (random split) about 96%. Cross-validation inside known families about 95 to 97%. Re-test on 5,000 sequences from families absent from training: about 62%.",
+    "fingerprints": [
+      "62%",
+      "5,000 sequences",
+      "95 to 97",
+      "96%"
+    ]
+  },
+  {
+    "key": "later_finding",
+    "facts": "Later finding, ONLY if asked whether the sets resemble each other: many sequences were near-duplicates (homologs) and ended up on both sides of the split.",
+    "fingerprints": [
+      "near-duplicate",
+      "homolog"
+    ]
+  },
+  {
+    "key": "model",
+    "facts": "Model: Random Forest, 500 trees.",
+    "fingerprints": [
+      "500 trees"
+    ]
+  }
+]

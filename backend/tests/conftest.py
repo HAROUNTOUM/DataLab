@@ -16,7 +16,6 @@ from sqlalchemy.pool import StaticPool  # noqa: E402
 from app.api.deps import get_db  # noqa: E402
 from app.db import Base  # noqa: E402
 from app.main import create_app  # noqa: E402
-from app.seed import seed_levels, seed_rubric  # noqa: E402
 from app.services.accounts import create_participant  # noqa: E402
 from app.services.rate_limit import reset_all_limiters  # noqa: E402
 
@@ -42,8 +41,6 @@ def engine():
 def db(engine):
     factory = sessionmaker(bind=engine, expire_on_commit=False)
     with factory() as session:
-        seed_levels(session, TEST_FLAGS, PEPPER)
-        seed_rubric(session)
         yield session
 
 

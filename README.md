@@ -1,80 +1,62 @@
-# HEPATOSCAN · DR. NEXUS
+# PROTEUS · interview Yani
 
-An educational CTF: investigate nine planted flaws in a liver-screening ML pipeline through a conversation with
-DR. NEXUS (an LLM), capture flags (validated only by the backend), then submit a final audit.
-Not a medical tool. See [PLAN.md](PLAN.md) for the design and [docs](docs) for notes.
+A chatbot CTF for a beginner datathon. A team interviews **Yani**, the blunt lead researcher of Project PROTEUS
+(a Random Forest that classifies protein families), about every step of the modeling pipeline, works out what went
+wrong, and earns six flags by explaining findings in its own words. Yani judges the explanations himself; the backend
+verifies each pass and is the only thing that issues flags. Design and decisions: [docs/PROTEUS_PLAN.md](docs/PROTEUS_PLAN.md).
 
 ```
-frontend/  Next.js 16 + Tailwind (talks only to its own origin; /api/* is proxied to the backend)
-backend/   FastAPI + LangGraph + SQLAlchemy + PostgreSQL
+frontend/  Next.js 16 + Tailwind: one-page game (/), ranking board (/board), organizers' page (/admin)
+backend/   FastAPI + SQLAlchemy + PostgreSQL; content in backend/app/data/proteus/
 ```
+
+## How it works
+- One shared session per team, with a session code; 30 messages in total for the whole team; no restart.
+- Six findings, any order. A flag needs the evidence to have been revealed in an earlier message and a real quote from
+  the player. Hints cost 10 then 20 points. Score = 100 per flag minus hints.
+- Security: input sanitizer + multilingual attack pre-filter (code), output guard (flags, canary, prompt fragments, locked
+  facts, banned terms), strike ladder (Yani deflects, then Lab Security cooldowns), AI-player detection (press-and-hold
+  for 2 s checked on the server clock, timing, canary, telemetry counts). Detection only challenges and flags for review.
+- API keys: in `team_memory` mode each team pastes its own free TokenRouter and/or Groq key; keys live in server memory
+  only (never the database, files or logs), TokenRouter is primary and Groq the fallback. A restart removes the keys.
 
 ## Run it locally
-
 Prerequisites: Docker, [uv](https://docs.astral.sh/uv/), Node 22+.
 
 ```bash
-# 1. Database (Postgres on localhost:5433)
-docker compose up -d db
+docker compose up -d db                              # Postgres on localhost:5433
 
-# 2. Backend
 cd backend
 uv sync --python 3.12
-.venv/bin/python -m scripts.init_env          # writes backend/.env with fresh random secrets
-# Edit backend/.env and paste your key as TOKENROUTER_API_KEY (dev-only fallback, ENV=dev)
+.venv/bin/python -m scripts.init_env                 # writes backend/.env with random secrets (mode 600)
+# edit backend/.env: TOKENROUTER_API_KEY=<your key>  (and GROQ_API_KEY=... if you have one) for KEY_MODE=dev_shared
 .venv/bin/alembic upgrade head
-.venv/bin/python -m scripts.seed flags.local.json   # stores flag HASHES + the audit rubric
-.venv/bin/uvicorn app.asgi:app --port 8000
+.venv/bin/python -m scripts.seed_proteus             # flags from flags.proteus.local.json (gitignored): hash + encrypted copy
+.venv/bin/uvicorn app.asgi:app --port 8000           # ONE process: the key vault is process memory
 
-# 3. Frontend (new terminal)
-cd frontend
-npm install
-npm run dev                                    # http://localhost:3000  (use -- --port 3001 if busy)
+cd ../frontend && npm install && npm run dev         # http://localhost:3000 (add -- --port 3002 if busy)
 ```
 
-If the backend is not on `127.0.0.1:8000`, start the frontend with `BACKEND_URL=http://127.0.0.1:PORT npm run dev`.
-
-`backend/flags.local.json` (git-ignored) maps level number to flag; only salted hashes reach the database.
-`backend/.env` is git-ignored and created with mode 600; never commit it.
-
-## Try the whole loop
-
-1. Open the app, **Create an account**, press **Begin investigation**.
-2. Hints, status and flag checks work without any LLM key. Free-text questions to NEXUS need a key:
-   either `TOKENROUTER_API_KEY` in `backend/.env` (dev only), or on the **Team** page create a team and
-   paste the team's key (this is how production works: every team supplies its own).
-3. Capture levels 1-9 with the flags (or the flag field / chat), then open **Final audit**.
-4. The audit is scored by a rubric (LLM) *and* a deterministic coverage check; both must pass.
-
-## Admin
+Make an organizer and create the sessions (codes are shown once on the admin page, and in the overview):
 
 ```bash
-cd backend && .venv/bin/python -m scripts.make_admin you@example.com   # after registering that email
+cd backend && .venv/bin/python -m scripts.make_admin you@example.com     # after registering that email in the app
+# then open /admin, "Create sessions" (for example 13), and hand each team its code
 ```
 
-Then use the API docs at <http://localhost:8000/docs> (Authorize with the token from `/api/auth/login`):
-`/api/admin/stats`, `/levels`, `/participants`, `/participants/{id}/reset`, `/final-audits`
-and `/final-audits/{id}/decision` (human override of a rejected audit).
+Settings (`backend/.env`): `KEY_MODE=dev_shared|team_memory`, `MESSAGE_LIMIT=30`, `MAX_MEMBERS=6`,
+`SELF_SERVICE_SESSIONS=false`, `YANI_GRUFFNESS=low|medium|high`, `BOARD_PUBLIC=true`.
+For the event use `KEY_MODE=team_memory`; for testing, `dev_shared` uses the keys from `.env` for every session.
 
-## Tests
-
+## Tests and tools
 ```bash
-cd backend && .venv/bin/pytest --cov=app          # ~270 tests
+cd backend && .venv/bin/pytest --cov=app                     # includes a 57-string attack corpus against a compromised model
 cd frontend && npm test && npm run typecheck && npm run lint
-LIVE_LLM_API_KEY=... backend/.venv/bin/pytest backend/tests/test_live_persona.py -s   # real model, optional
-backend/.venv/bin/python -m scripts.probe_llm      # what the free model supports (needs TOKENROUTER_API_KEY)
+cd backend && .venv/bin/python -m scripts.measure_prompt     # prompt token budget
+cd backend && TOKENROUTER_API_KEY=... GROQ_API_KEY=... .venv/bin/python -m scripts.probe_providers   # latency, tokens, valid JSON
 ```
 
-## Security notes
-
-- Flags: salted HMAC hashes server-side; the LLM never sees them; every model reply is checked before it is stored.
-- Team API keys: Fernet-encrypted at rest, write-only through the API, redacted from logs, host-allowlisted
-  (`LLM_ALLOWED_HOSTS`) so a team cannot aim the server at internal URLs.
-- The browser keeps the JWT in `sessionStorage` (cleared when the tab closes). A strict nonce-based CSP and
-  HttpOnly cookies are sensible hardening before a public deployment (see Phase 7 in PLAN.md).
-- `MEMORY_EXTRACTION_ENABLED=false` removes the extra model call per question if the free tier rate-limits you.
-
-## Known gaps before public deployment (Phase 7)
-
-Dockerfiles for backend/frontend, HTTPS + production CSP, Redis-backed rate limits for multi-instance use,
-an admin UI, backups, and a security review pass.
+## Before a public event
+Run as a single server process behind HTTPS; use `KEY_MODE=team_memory`; disable core dumps on the host; tell teams to
+create fresh free keys and delete them afterwards; restart the server after the event. Not done yet: Dockerfiles, a strict
+nonce-based CSP, Redis-backed limits for multiple instances, and probing Groq (no key was available while building).

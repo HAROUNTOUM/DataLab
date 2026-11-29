@@ -1,0 +1,32 @@
+[
+  {
+    "level": "1",
+    "title": "Supervised learning",
+    "body": "Learning from examples that already have the right answer (labels). Predicting a category is classification."
+  },
+  {
+    "level": "2",
+    "title": "Know your dataset",
+    "body": "Know what one sample is (one sequence plus its family) and how labels are distributed. With class imbalance, high overall accuracy can hide poor results on rare classes."
+  },
+  {
+    "level": "3",
+    "title": "Feature extraction",
+    "body": "Turns raw data into numbers. Example: MKTFFVAGL gives M=1, K=1, F=2, length=9. Dipeptide counts add pairs like MK, KT, TF."
+  },
+  {
+    "level": "4",
+    "title": "Data leakage",
+    "body": "Information from outside training sneaks into evaluation, so the test score looks better than reality. Random splits are fine for independent samples but risky for related ones."
+  },
+  {
+    "level": "5",
+    "title": "Overfitting",
+    "body": "The model learns patterns specific to its training data and fails to generalize. Prove it with a gap between training and unseen-data performance."
+  },
+  {
+    "level": "6",
+    "title": "Group-based splitting",
+    "body": "Cluster similar sequences (for example by identity), then assign whole clusters to train, validation or test. Tools: CD-HIT, MMseqs2 and GroupKFold."
+  }
+]

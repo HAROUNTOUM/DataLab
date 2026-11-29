@@ -3,7 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import admin, audit, auth, challenge, chat, flags, memory, sessions, team
+from app.api import auth, board, play, play_admin
 from app.config import get_settings
 from app.llm.redaction import install_redaction
 
@@ -57,7 +57,7 @@ def create_app() -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    for router in (auth.router, sessions.router, challenge.router, flags.router, team.router, chat.router, memory.router, audit.router, admin.router):
+    for router in (auth.router, play.router, board.router, play_admin.router):
         app.include_router(router)
     return app
 

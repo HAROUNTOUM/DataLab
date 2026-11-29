@@ -6,3 +6,5 @@ htmlcov/
 .env
 flags.local.json
 *.sqlite
+flags.proteus.local.json
+keys.local.json

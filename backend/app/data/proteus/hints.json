@@ -1,0 +1,38 @@
+{
+  "costs": [
+    10,
+    20
+  ],
+  "hints": [
+    {
+      "level": "1",
+      "tier1": "Did every sequence come with a known answer? What kind of learning uses known answers?",
+      "tier2": "Search for: supervised vs. unsupervised learning."
+    },
+    {
+      "level": "2",
+      "tier1": "Size is not everything. How are the 50,000 sequences spread across the protein families?",
+      "tier2": "Search for: class imbalance."
+    },
+    {
+      "level": "3",
+      "tier1": "Can a Random Forest read the letters MKTFFVAGL directly? What must happen first?",
+      "tier2": "Search for: amino-acid composition, dipeptide frequency."
+    },
+    {
+      "level": "4",
+      "tier1": "Could two nearly identical sequences end up in different sets?",
+      "tier2": "Search for: data leakage. Does a random split always prevent it?"
+    },
+    {
+      "level": "5",
+      "tier1": "Compare 100% with the score on brand-new families. What did the model do with the training data?",
+      "tier2": "Search for: overfitting, generalization gap. It is not the same as leakage."
+    },
+    {
+      "level": "6",
+      "tier1": "Instead of splitting individual sequences, what could you split?",
+      "tier2": "Search for: group-based splitting, sequence-identity clustering."
+    }
+  ]
+}

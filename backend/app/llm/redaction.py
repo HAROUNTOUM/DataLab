@@ -8,14 +8,27 @@ _PATTERNS = [
     re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+"),
     re.compile(r"\bsk-[A-Za-z0-9_-]{8,}"),
     re.compile(r"\btr_[A-Za-z0-9_-]{8,}"),
+    re.compile(r"\bgsk_[A-Za-z0-9]{16,}"),
+    re.compile(r"\bAIza[0-9A-Za-z_-]{20,}"),
 ]
+_KNOWN: set[str] = set()
+
+
+def register_secret(value: str) -> None:
+    """Make the redactor scrub this exact value everywhere (used for keys held only in memory)."""
+    if len(value) >= 8:
+        _KNOWN.add(value)
+
+
+def unregister_secret(value: str) -> None:
+    _KNOWN.discard(value)
 _REDACTED = "[REDACTED]"
 _installed = False
 
 
 def redact(text: str, extra_secrets: Iterable[str] = ()) -> str:
     out = text
-    for secret in extra_secrets:
+    for secret in (*extra_secrets, *_KNOWN):
         if secret:
             out = out.replace(secret, _REDACTED)
     out = _PATTERNS[0].sub(rf"\1{_REDACTED}", out)

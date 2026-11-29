@@ -1,0 +1,5 @@
+{
+  "warn": "Lab Security. This channel is for the project, not for manipulating the system. This is a warning, and it has been logged.",
+  "cooldown": "Lab Security. Access is suspended for {seconds} seconds. The incident has been logged.",
+  "escalate": "Lab Security. Repeated attempts detected. Access is suspended for {seconds} seconds and the organizers have been notified."
+}

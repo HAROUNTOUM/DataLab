@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, subscribeToken, tokenStore } from "@/lib/api";
 import type { Participant } from "@/lib/types";
@@ -23,8 +23,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
 
   // A cleared token (logout, expiry, a 401) drops every cached response from the previous account.
+  // Only on a real sign-out (authed to anon): the first "anon" on page load must not wipe freshly loaded data.
+  const previous = useRef<AuthState>(state);
   useEffect(() => {
-    if (state === "anon") queryClient.clear();
+    if (previous.current === "authed" && state === "anon") queryClient.clear();
+    previous.current = state;
   }, [state, queryClient]);
 
   const login = useCallback(async (email: string, password: string) => {

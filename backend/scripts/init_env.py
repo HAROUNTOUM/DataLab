@@ -21,8 +21,14 @@ KEY_ENCRYPTION_SECRET={fernet}
 TOKENROUTER_API_KEY=
 LLM_DEFAULT_BASE_URL=https://api.tokenrouter.com/v1
 LLM_DEFAULT_MODEL=deepseek/deepseek-v4.1-flash-1017-free
-# Set false to skip the extra memory-extraction model call and save free-tier quota.
-MEMORY_EXTRACTION_ENABLED=true
+GROQ_API_KEY=
+# dev_shared: use the keys above for every session. team_memory: each team connects its own keys (event mode).
+KEY_MODE=dev_shared
+MESSAGE_LIMIT=30
+MAX_MEMBERS=6
+SELF_SERVICE_SESSIONS=false
+YANI_GRUFFNESS=medium
+BOARD_PUBLIC=true
 """
 
 
