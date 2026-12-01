@@ -19,13 +19,12 @@ from app.proteus import content, sessions as S
 from app.proteus.errors import SessionClosed
 from app.proteus.guard import check_reply
 from app.proteus.models import PAttempt, PIncident, PLevel, PMessage, PSession, PSolved
-from app.proteus.providers import AllProvidersFailed, call_with_fallback, ensure_dev_keys
+from app.proteus.llm import AllProvidersFailed, call_model
 from app.proteus.sanitize import prefilter, sanitize
 from app.proteus.schemas import Gruffness, Topic
 from app.proteus.seed import reveal_flag
 from app.proteus.threat import cooldown_remaining, register_strike
 from app.proteus.turn import ATTACK_THREATS, build_messages, norm_quote, parse_turn
-from app.proteus.vault import KeyVault, vault as default_vault
 
 log = logging.getLogger("proteus.engine")
 CANARY = "KX-" + secrets.token_hex(3).upper()
@@ -37,7 +36,7 @@ SOFT_GUARD_REASONS = ("locked", "term")
 
 @dataclass
 class ChatOutcome:
-    kind: str  # reply | rephrase | deflect | warden | busy | closed | cooldown | unavailable | need_keys
+    kind: str  # reply | rephrase | deflect | warden | busy | closed | cooldown | unavailable
     reply: str
     counted: bool = False
     new_flags: list[dict] = field(default_factory=list)
@@ -75,7 +74,6 @@ def process_message(
     participant,
     raw_text: str,
     settings: Settings,
-    vault: KeyVault = default_vault,
     transport: httpx.BaseTransport | None = None,
     now=None,
     use_prefilter: bool = True,
@@ -108,10 +106,6 @@ def process_message(
                 return ChatOutcome("deflect" if out.actor == "yani" else "warden", out.message,
                                    cooldown_seconds=out.cooldown_seconds)
 
-        ensure_dev_keys(vault, session.id, settings)
-        if not vault.providers(session.id):
-            return ChatOutcome("need_keys", "Connect your team's API key first.")
-
         revealed_before = {Topic(t) for t in (session.revealed or [])}
         solved = set(S.solved_levels(db, session.id))
         history = _history(db, session.id)
@@ -126,15 +120,14 @@ def process_message(
             messages = build_messages(system_prompt(gruffness), [(m.role, m.content) for m in history], state + note,
                                       clean.text)
             try:
-                result = call_with_fallback(vault, session.id, messages, accept=lambda t: parse_turn(t) is not None,
-                                            transport=transport, order=tuple(settings.provider_order.split(",")))
+                result = call_model(messages, settings, accept=lambda t: parse_turn(t) is not None, transport=transport)
             except AllProvidersFailed as exc:
                 for a in [*all_attempts, *exc.attempts]:
                     db.add(PAttempt(session_id=session.id, provider=a.provider, category=a.category, latency_ms=a.latency_ms))
                 db.add(PIncident(session_id=session.id, participant_id=participant.id, category="provider_unavailable",
                                  severity=0, action="none", detail={"attempts": [a.category for a in exc.attempts]}))
                 db.commit()
-                log.warning("providers failed for a session: %s", [(a.provider, a.category) for a in exc.attempts])
+                log.warning("the model did not answer for a session: %s", [(a.provider, a.category) for a in exc.attempts])
                 return ChatOutcome("unavailable", system.unavailable)
             all_attempts.extend(result.attempts)
             turn = parse_turn(result.text)

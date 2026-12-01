@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
 import type {
-  AdminRow, BoardRow, ChatOut, FoundFlag, HintOut, Incident, KeyOut, Msg, PlayState, StartInfo, Suspect, Telemetry,
+  AdminRow, BoardRow, ChatOut, FoundFlag, HintOut, Incident, ModelStatus, ModelTest, Msg, PlayState, StartInfo, Suspect, Telemetry,
 } from "@/lib/types";
 
 export const keys = {
@@ -61,18 +61,6 @@ export function useHint() {
   return useMutation({ mutationFn: () => api.post<HintOut>("/api/play/hint"), onSuccess: () => void refresh() });
 }
 
-export function useTeamActions() {
-  const refresh = useRefreshGame();
-  const done = () => void refresh();
-  return {
-    connect: useMutation({
-      mutationFn: (v: { provider: string; api_key: string }) => api.post<KeyOut>("/api/play/keys", v),
-      onSuccess: done,
-    }),
-    disconnect: useMutation({ mutationFn: (provider: string) => api.del<{ keys: KeyOut["keys"] }>(`/api/play/keys/${provider}`), onSuccess: done }),
-  };
-}
-
 export const holdApi = {
   issue: () => api.get<{ nonce: string; seconds: number }>("/api/play/hold"),
   verify: (v: { nonce: string; hold_ms: number; trusted: boolean }) => api.post<{ ok: boolean }>("/api/play/hold", v),
@@ -83,6 +71,8 @@ export const useBoard = () =>
 
 export const useAdminOverview = (enabled: boolean) =>
   useQuery({ queryKey: [...keys.admin, "overview"], enabled, refetchInterval: 5000, retry: false, queryFn: () => api.get<AdminRow[]>("/api/play-admin/overview") });
+export const useModelStatus = (enabled: boolean) =>
+  useQuery({ queryKey: [...keys.admin, "model"], enabled, retry: false, queryFn: () => api.get<ModelStatus>("/api/play-admin/model") });
 export const useIncidents = (enabled: boolean) =>
   useQuery({ queryKey: [...keys.admin, "incidents"], enabled, refetchInterval: 8000, retry: false, queryFn: () => api.get<Incident[]>("/api/play-admin/incidents") });
 export const useSuspects = (enabled: boolean) =>
@@ -99,7 +89,7 @@ export function useAdminActions() {
     rotate: useMutation({ mutationFn: (id: string) => api.post<{ code: string }>(`/api/play-admin/sessions/${id}/rotate-code`), onSuccess: done }),
     removeMember: useMutation({ mutationFn: (v: { session: string; member: string }) => api.del(`/api/play-admin/sessions/${v.session}/members/${v.member}`), onSuccess: done }),
     bulk: useMutation({ mutationFn: (v: { count: number; prefix: string }) => api.post<{ name: string; code: string }[]>("/api/play-admin/sessions/bulk", v), onSuccess: done }),
-    purge: useMutation({ mutationFn: (id: string) => api.post(`/api/play-admin/sessions/${id}/purge-keys`), onSuccess: done }),
+    testModel: useMutation({ mutationFn: () => api.post<ModelTest>("/api/play-admin/model/test") }),
     clear: useMutation({ mutationFn: (id: string) => api.post(`/api/play-admin/sessions/${id}/clear-cooldown`), onSuccess: done }),
     reset: useMutation({ mutationFn: (id: string) => api.post(`/api/play-admin/sessions/${id}/reset`), onSuccess: done }),
     allow: useMutation({ mutationFn: (id: string) => api.post(`/api/play-admin/suspicion/${id}/allowlist`), onSuccess: done }),

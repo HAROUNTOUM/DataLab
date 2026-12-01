@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/auth";
-import { useAdminActions, useAdminOverview, useIncidents, useSuspects, useTeamMembers } from "@/lib/play";
+import { useAdminActions, useAdminOverview, useIncidents, useModelStatus, useSuspects, useTeamMembers } from "@/lib/play";
 import { AdminLogin } from "@/components/game/AdminLogin";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
@@ -15,6 +15,7 @@ export default function AdminPage() {
   const overview = useAdminOverview(authed);
   const incidents = useIncidents(authed);
   const suspects = useSuspects(authed);
+  const model = useModelStatus(authed);
   const actions = useAdminActions();
   const [teamName, setTeamName] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -48,6 +49,23 @@ export default function AdminPage() {
         <Button variant="ghost" onClick={logout}>Sign out</Button>
       </header>
 
+      <Panel id="model" title="Model">
+        <div className="flex flex-wrap items-center gap-3 p-4 text-sm">
+          {model.data ? (
+            model.data.configured ? (
+              <span>Internal model <strong>{model.data.model}</strong> at <strong>{model.data.host}</strong> {model.data.has_key ? "(key set)" : "(no key)"}</span>
+            ) : (
+              <span className="text-red">Not configured: set LLM_BASE_URL and LLM_MODEL in the server environment, then redeploy.</span>
+            )
+          ) : <span className="text-muted">Checking…</span>}
+          <Button variant="ghost" disabled={actions.testModel.isPending || !model.data?.configured} onClick={() => actions.testModel.mutate()}>Test the model</Button>
+          {actions.testModel.data ? (
+            <Tag tone={actions.testModel.data.ok ? "green" : "red"}>{actions.testModel.data.ok ? `ok · ${actions.testModel.data.latency_ms} ms` : actions.testModel.data.category}</Tag>
+          ) : null}
+          {actions.testModel.isError ? <span role="alert" className="text-red">{actions.testModel.error.message}</span> : null}
+        </div>
+      </Panel>
+
       <Panel id="team" title="Create a team">
         <form onSubmit={onCreate} className="flex flex-wrap items-end gap-3 p-4">
           <label className="text-xs text-muted">Team name<Input value={teamName} onChange={(e) => setTeamName(e.target.value)} maxLength={60} className="mt-1 w-64" /></label>
@@ -79,7 +97,7 @@ export default function AdminPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="text-xs text-muted"><tr>
-              {["#", "Team", "Code", "Members", "Msgs", "Flags", "Score", "Keys", "Security", "Actions"].map((h) => <th key={h} scope="col" className="px-3 py-2">{h}</th>)}
+              {["#", "Team", "Code", "Members", "Msgs", "Flags", "Score", "Security", "Actions"].map((h) => <th key={h} scope="col" className="px-3 py-2">{h}</th>)}
             </tr></thead>
             <tbody>
               {(overview.data ?? []).map((r) => (
@@ -91,12 +109,10 @@ export default function AdminPage() {
                   <td className="px-3 py-2 tabular-nums">{r.messages_used}/{r.message_limit}</td>
                   <td className="px-3 py-2 tabular-nums">{r.flags}/6</td>
                   <td className="px-3 py-2 tabular-nums text-cyan">{r.score}</td>
-                  <td className="px-3 py-2">{Object.keys(r.keys).length === 0 ? <Tag>none</Tag> : Object.entries(r.keys).map(([p, k]) => <Tag key={p} tone={k.status === "ready" ? "green" : "amber"}>{p}: {k.status}</Tag>)}</td>
                   <td className="px-3 py-2">{r.strikes ? <Tag tone="red">{r.strikes} strikes</Tag> : <Tag>clean</Tag>}</td>
                   <td className="flex flex-wrap gap-1.5 px-3 py-2">
                     <Button variant="ghost" className="!px-2 !py-1" onClick={() => setOpen(open === r.id ? null : r.id)}>Members</Button>
                     <Button variant="ghost" className="!px-2 !py-1" onClick={() => window.confirm(`New code for ${r.name}? The old code stops working.`) && actions.rotate.mutate(r.id)}>New code</Button>
-                    <Button variant="ghost" className="!px-2 !py-1" onClick={() => actions.purge.mutate(r.id)}>Purge keys</Button>
                     <Button variant="ghost" className="!px-2 !py-1" onClick={() => actions.clear.mutate(r.id)}>Clear cooldown</Button>
                     <Button variant="danger" className="!px-2 !py-1" onClick={() => window.confirm(`Reset ${r.name}? All messages, flags and hints are deleted.`) && actions.reset.mutate(r.id)}>Reset</Button>
                   </td>
@@ -145,7 +161,7 @@ function MembersRow({ session, onRemove }: { session: string; onRemove: (member:
   const members = useTeamMembers(session);
   return (
     <tr className="border-t border-line bg-ink-850">
-      <td colSpan={10} className="px-3 py-2">
+      <td colSpan={9} className="px-3 py-2">
         {(members.data ?? []).length === 0 ? <span className="text-xs text-muted">Nobody has entered yet.</span> : (
           <ul className="flex flex-wrap gap-2">
             {(members.data ?? []).map((m) => (

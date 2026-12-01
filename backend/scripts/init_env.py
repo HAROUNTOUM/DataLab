@@ -17,13 +17,10 @@ DATABASE_URL=postgresql+psycopg://hepatoscan:hepatoscan@localhost:5433/hepatosca
 JWT_SECRET={jwt}
 FLAG_PEPPER={pepper}
 KEY_ENCRYPTION_SECRET={fernet}
-# Developer-only fallback key (used only when ENV=dev and a team has no key). Paste yours here.
-TOKENROUTER_API_KEY=
-LLM_DEFAULT_BASE_URL=https://api.tokenrouter.com/v1
-LLM_DEFAULT_MODEL=deepseek/deepseek-v4.1-flash-1017-free
-GROQ_API_KEY=
-# dev_shared: use the keys above for every session. team_memory: each team connects its own keys (event mode).
-KEY_MODE=dev_shared
+# The internal model: fill these three (see .env.example for every option).
+LLM_BASE_URL=
+LLM_MODEL=
+LLM_API_KEY=
 MESSAGE_LIMIT=30
 MAX_MEMBERS=6
 YANI_GRUFFNESS=medium
@@ -44,7 +41,7 @@ def main() -> int:
         encoding="utf-8",
     )
     ENV_PATH.chmod(0o600)
-    print(f"Wrote {ENV_PATH} (mode 600). Add your TOKENROUTER_API_KEY there for local testing.")
+    print(f"Wrote {ENV_PATH} (mode 600). Fill LLM_BASE_URL, LLM_MODEL and LLM_API_KEY there.")
     return 0
 
 

@@ -1,6 +1,5 @@
 export type ApiEnvelope<T> = { success: boolean; data: T | null; error: string | null };
 
-export type KeyHealth = Record<string, { status: string; last_error: string | null }>;
 export type Member = { id: string; name: string };
 export type PlayState = {
   name: string;
@@ -13,21 +12,16 @@ export type PlayState = {
   flags_total: number;
   score: number;
   cooldown_seconds: number;
-  key_mode: "dev_shared" | "team_memory";
-  keys: KeyHealth;
-  providers: string[];
   hold_required: boolean;
 };
 export type StartInfo = {
   story: string;
   greeting: string;
   message_limit: number;
-  key_mode: "dev_shared" | "team_memory";
-  providers: string[];
 };
 export type Msg = { id: number; role: "user" | "assistant" | "system"; sender: string; content: string; created_at: string };
 export type FoundFlag = { level: string; flag: string; card_title: string; card_body: string };
-export type ChatKind = "reply" | "deflect" | "warden" | "busy" | "closed" | "cooldown" | "unavailable" | "need_keys" | "rephrase";
+export type ChatKind = "reply" | "deflect" | "warden" | "busy" | "closed" | "cooldown" | "unavailable" | "rephrase";
 export type ChatOut = {
   kind: ChatKind;
   reply: string;
@@ -37,7 +31,8 @@ export type ChatOut = {
   state: PlayState;
 };
 export type HintOut = { text: string | null; cost: number; tier: number; exhausted: boolean; score: number };
-export type KeyOut = { provider: string; ok: boolean; category: string; keys: KeyHealth };
+export type ModelStatus = { configured: boolean; host: string; model: string; has_key: boolean };
+export type ModelTest = { ok: boolean; category: string; latency_ms: number };
 export type BoardRow = {
   rank: number;
   name: string;
@@ -61,7 +56,6 @@ export type AdminRow = {
   status: string;
   strikes: number;
   cooldown_until: string | null;
-  keys: KeyHealth;
 };
 export type Incident = { id: number; session_id: string; category: string; severity: number; action: string; detail: Record<string, unknown>; created_at: string };
 export type Suspect = { participant_id: string; name: string; score: number; signals: { name: string; weight: number }[]; allowlisted: boolean; challenge: boolean };

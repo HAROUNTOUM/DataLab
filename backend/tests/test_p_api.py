@@ -12,13 +12,12 @@ from app.models import Participant, utcnow
 from app.proteus import human, sessions as S
 from app.proteus.models import PHold, PSuspicion
 from app.proteus.seed import seed_proteus_levels
-from app.proteus.vault import vault
 from app.services.rate_limit import SlidingWindowLimiter
 from app.security import create_access_token, hash_password
 from tests.conftest import PASSWORD, PEPPER
 from tests.test_p_engine import ENC, FLAGS, FakeModel, turn
 
-KEY = "tr_live_AAAABBBBCCCCDDDD"
+KEY = "llm_live_AAAABBBBCCCCDDDD"
 
 
 class Ctx:
@@ -28,18 +27,16 @@ class Ctx:
 @pytest.fixture()
 def g(client, db, monkeypatch):
     seed_proteus_levels(db, FLAGS, pepper=PEPPER, encryption_secret=ENC)
-    S.CODE_FAILS_IP.reset(); play.KEY_ATTEMPTS.reset()
+    S.CODE_FAILS_IP.reset()
     monkeypatch.setattr(play, "CHAT_GAP", SlidingWindowLimiter(1000, 1))
-    vault.clear()
     ctx = Ctx()
     ctx.client, ctx.db = client, db
     ctx.model = FakeModel(turn("Hm."))
-    ctx.settings = get_settings().model_copy(update={"key_mode": "dev_shared", "dev_llm_api_key": SecretStr(KEY)})
+    ctx.settings = get_settings().model_copy(update={"llm_base_url": "https://llm.test/v1", "llm_model": "yani-1", "llm_api_key": SecretStr(KEY)})
     app = client.app
     app.dependency_overrides[get_settings] = lambda: ctx.settings
     app.dependency_overrides[play.get_llm_transport] = lambda: ctx.model.transport
     yield ctx
-    vault.clear()
 
 
 def user(g, email, name="User", admin=False):
@@ -98,7 +95,7 @@ def test_start_is_public_and_states_the_limit(g):
     r = g.client.get("/api/play/start")
     d = r.json()["data"]
     assert r.status_code == 200 and "30 messages" in d["story"] and d["greeting"].startswith("Yani.")
-    assert d["providers"] == ["tokenrouter", "groq"]
+    assert "providers" not in d and "key_mode" not in d
 
 
 def test_endpoints_need_authentication_and_a_session(g):
@@ -269,40 +266,21 @@ def test_slow_mode_and_the_flags_of_a_suspect_stay_untouched(g):
     assert g.client.get("/api/play/session", headers=h).json()["data"]["score"] == 0
 
 
-def test_team_memory_mode_validates_keys_and_never_echoes_them(g):
-    g.settings = g.settings.model_copy(update={"key_mode": "team_memory", "dev_llm_api_key": None})
+def test_there_are_no_team_key_endpoints_and_the_key_never_leaks(g):
     o, _ = team(g)
-
-    def provider(request):
-        if request.url.path.endswith("/models"):
-            return httpx.Response(200, json={"data": [{"id": "deepseek/deepseek-v4.1-flash-1017-free"}]})
-        if request.url.path.endswith("/chat/completions") and request.headers["authorization"].endswith(KEY):
-            return httpx.Response(200, json={"choices": [{"message": {"content": turn("Hm.")}}]})
-        return httpx.Response(401, json={})
-
-    g.model = type("M", (), {"transport": httpx.MockTransport(provider)})()
-    need = chat(g, o).json()["data"]
-    assert need["kind"] == "need_keys"
-    bad = g.client.post("/api/play/keys", headers=o, json={"provider": "tokenrouter", "api_key": "tr_live_WRONGWRONG1234"})
-    assert bad.json()["data"]["ok"] is False and bad.json()["data"]["category"] == "invalid_key"
-    assert g.client.get("/api/play/session", headers=o).json()["data"]["keys"] == {}
-    good = g.client.post("/api/play/keys", headers=o, json={"provider": "tokenrouter", "api_key": KEY})
-    assert good.json()["data"]["ok"] is True
-    for text in (good.text, bad.text, g.client.get("/api/play/session", headers=o).text):
-        assert KEY not in text and "WRONGWRONG" not in text
-    assert chat(g, o).json()["data"]["kind"] == "reply"
-    assert g.client.delete("/api/play/keys/tokenrouter", headers=o).json()["data"]["keys"] == {}
-    assert KEY not in repr(vault) and not vault.providers(g.db.scalars(select(S.PSession)).one().id)
+    for method, path in [("post", "/api/play/keys"), ("delete", "/api/play/keys/groq")]:
+        assert getattr(g.client, method)(path, headers=o).status_code in (404, 405)
+    state = g.client.get("/api/play/session", headers=o)
+    assert "keys" not in state.json()["data"] and KEY not in state.text
+    out = chat(g, o)
+    assert out.json()["data"]["kind"] == "reply" and KEY not in out.text
 
 
-def test_key_endpoint_is_rate_limited_validated_and_off_in_dev_mode(g):
+def test_an_unconfigured_model_tells_the_player_it_is_unavailable_for_free(g):
+    g.settings = g.settings.model_copy(update={"llm_base_url": ""})
     o, _ = team(g)
-    assert g.client.post("/api/play/keys", headers=o, json={"provider": "tokenrouter", "api_key": KEY}).status_code == 409  # dev_shared
-    g.settings = g.settings.model_copy(update={"key_mode": "team_memory"})
-    assert g.client.post("/api/play/keys", headers=o, json={"provider": "gemini", "api_key": KEY}).status_code == 422
-    assert g.client.post("/api/play/keys", headers=o, json={"provider": "groq", "api_key": "short"}).status_code == 422
-    codes = [g.client.post("/api/play/keys", headers=o, json={"provider": "groq", "api_key": f"gsk_{i}AAAAAAAAAAAAAAAAAAAA"}).status_code for i in range(7)]
-    assert codes[:5] == [200] * 5 and 429 in codes
+    d = chat(g, o).json()["data"]
+    assert d["kind"] == "unavailable" and not d["counted"] and d["state"]["messages_left"] == 30
 
 
 def test_the_board_is_team_names_only_and_can_be_made_organizers_only(g):
@@ -315,17 +293,20 @@ def test_the_board_is_team_names_only_and_can_be_made_organizers_only(g):
     assert g.client.get("/api/board", headers=admin).status_code == 200
 
 
-def test_admin_endpoints_are_admin_only_and_never_show_key_values(g):
+def test_admin_endpoints_are_admin_only_and_never_show_the_key(g):
     o, _ = team(g)
     for method, path in [("get", "/api/play-admin/overview"), ("get", "/api/play-admin/incidents"), ("get", "/api/play-admin/suspicion")]:
         assert getattr(g.client, method)(path, headers=o).status_code == 403
     admin = user(g, "adm@example.com", admin=True)
-    chat(g, o)  # dev_shared: connects the dev key into the vault
     ov = g.client.get("/api/play-admin/overview", headers=admin)
-    assert ov.status_code == 200 and KEY not in ov.text and "tokenrouter" in ov.text
+    assert ov.status_code == 200 and KEY not in ov.text and "keys" not in ov.json()["data"][0]
     sid = ov.json()["data"][0]["id"]
-    assert g.client.post(f"/api/play-admin/sessions/{sid}/purge-keys", headers=admin).status_code == 200
-    assert g.client.get("/api/play-admin/overview", headers=admin).json()["data"][0]["keys"] == {}
+    model = g.client.get("/api/play-admin/model", headers=admin)
+    assert model.json()["data"] == {"configured": True, "host": "llm.test", "model": "yani-1", "has_key": True} and KEY not in model.text
+    assert g.client.get("/api/play-admin/model", headers=o).status_code == 403
+    tested = g.client.post("/api/play-admin/model/test", headers=admin).json()["data"]
+    assert tested["ok"] is True and tested["category"] == "ok" and KEY not in str(tested)
+    assert g.client.post("/api/play-admin/model/test", headers=o).status_code == 403
     made = g.client.post("/api/play-admin/sessions/bulk", headers=admin, json={"count": 3, "prefix": "Squad"})
     assert made.status_code == 201 and len(made.json()["data"]) == 3
     assert g.client.post(f"/api/play-admin/sessions/{sid}/reset", headers=admin).status_code == 200

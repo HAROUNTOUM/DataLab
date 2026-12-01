@@ -2,7 +2,7 @@
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,16 +12,13 @@ from app.models import AuditEvent, Participant
 from app.proteus import content, engine as E, human, sessions as S
 from app.proteus.errors import CodeLocked, InvalidCode, NotInSession, SessionFull
 from app.proteus.models import PMessage, PSession
-from app.proteus.providers import ORDER, PROVIDERS, ensure_dev_keys, validate_key
 from app.proteus.seed import reveal_flag
 from app.proteus.threat import cooldown_remaining
-from app.proteus.vault import vault
 from app.schemas import ApiResponse, StrictModel
 from app.security import create_access_token
 from app.services.rate_limit import SlidingWindowLimiter
 
 router = APIRouter(prefix="/api/play", tags=["play"])
-KEY_ATTEMPTS = SlidingWindowLimiter(max_events=5, window_seconds=600)
 CHAT_GAP = SlidingWindowLimiter(max_events=1, window_seconds=2)  # two seconds between messages per participant
 TOTAL_LEVELS = 6
 
@@ -38,8 +35,6 @@ class StartOut(BaseModel):
     story: str
     greeting: str
     message_limit: int
-    key_mode: str
-    providers: list[str]
 
 
 class EnterIn(StrictModel):
@@ -52,26 +47,6 @@ class EnterIn(StrictModel):
         v = " ".join(v.split())
         if len(v) < 2 or not v.isprintable():
             raise ValueError("invalid name")
-        return v
-
-
-class KeyIn(StrictModel):
-    provider: str
-    api_key: SecretStr
-
-    @field_validator("provider")
-    @classmethod
-    def _known(cls, v: str) -> str:
-        if v not in PROVIDERS:
-            raise ValueError("unknown provider")
-        return v
-
-    @field_validator("api_key")
-    @classmethod
-    def _shape(cls, v: SecretStr) -> SecretStr:
-        raw = v.get_secret_value()
-        if not 8 <= len(raw) <= 512 or any(c.isspace() for c in raw):
-            raise ValueError("invalid key format")
         return v
 
 
@@ -104,7 +79,6 @@ def _flags(db: Session, session: PSession, settings: Settings) -> list[dict]:
 
 
 def _state(db: Session, participant: Participant, session: PSession, role: str, settings: Settings) -> dict:
-    ensure_dev_keys(vault, session.id, settings)
     solved = S.solved_levels(db, session.id)
     members = [{"id": p.id, "name": p.display_name, "role": m.role} for m, p in S.list_members(db, session.id)]
     return {
@@ -113,7 +87,6 @@ def _state(db: Session, participant: Participant, session: PSession, role: str, 
         "messages_left": max(0, session.message_limit - session.messages_used),
         "flags_found": len(solved), "flags_total": TOTAL_LEVELS, "score": S.score(db, session.id),
         "cooldown_seconds": cooldown_remaining(session),
-        "key_mode": settings.key_mode, "keys": vault.state(session.id), "providers": list(ORDER),
         "hold_required": human.hold_required(db, participant.id),
     }
 
@@ -121,7 +94,7 @@ def _state(db: Session, participant: Participant, session: PSession, role: str, 
 @router.get("/start", response_model=ApiResponse[StartOut])
 def start(settings: Settings = Depends(get_settings)):
     return _ok(StartOut(story=content.render_story(settings.message_limit), greeting=content.load_greeting(),
-                        message_limit=settings.message_limit, key_mode=settings.key_mode, providers=list(ORDER)))
+                        message_limit=settings.message_limit))
 
 
 @router.get("/session")
@@ -146,32 +119,6 @@ def enter(body: EnterIn, request: Request, db: Session = Depends(get_db), settin
     db.add(AuditEvent(participant_id=player.id, event_type="p_entered", event_data={"session": session.id}))
     db.commit()
     return _ok({"access_token": create_access_token(player.id), "token_type": "bearer"})
-
-
-@router.post("/keys")
-def connect_key(body: KeyIn, participant: Participant = Depends(get_current_participant), db: Session = Depends(get_db),
-                settings: Settings = Depends(get_settings), transport=Depends(get_llm_transport)):
-    session, _ = _member(db, participant)
-    if settings.key_mode != "team_memory":
-        raise HTTPException(status.HTTP_409_CONFLICT, "Keys are provided by the organizers in this mode.")
-    if not KEY_ATTEMPTS.allow(participant.id):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many key attempts. Wait a few minutes.")
-    check = validate_key(body.provider, body.api_key, transport=transport)
-    if check.ok:
-        vault.set(session.id, body.provider, body.api_key, check.model)
-        db.add(AuditEvent(participant_id=participant.id, event_type="p_key_connected",
-                          event_data={"session": session.id, "provider": body.provider}))  # provider only, never the value
-        db.commit()
-    return _ok({"provider": body.provider, "ok": check.ok, "category": check.category, "keys": vault.state(session.id)})
-
-
-@router.delete("/keys/{provider}")
-def disconnect_key(provider: str, participant: Participant = Depends(get_current_participant), db: Session = Depends(get_db)):
-    session, _ = _member(db, participant)
-    vault.remove(session.id, provider)
-    db.add(AuditEvent(participant_id=participant.id, event_type="p_key_removed", event_data={"session": session.id, "provider": provider}))
-    db.commit()
-    return _ok({"keys": vault.state(session.id)})
 
 
 @router.get("/hold")
@@ -199,7 +146,7 @@ def chat(body: ChatIn, participant: Participant = Depends(get_current_participan
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, f"Slow mode: wait {wait} seconds.")
     try:
         out = E.process_message(db, session=session, participant=participant, raw_text=body.text, settings=settings,
-                                vault=vault, transport=transport)
+                                transport=transport)
     except ValueError:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Empty message") from None
     human.record_message(db, participant.id, session.id, body.text, body.telemetry, attack=out.kind in {"deflect", "warden"} and not out.counted)

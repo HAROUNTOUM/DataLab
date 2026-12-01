@@ -13,7 +13,6 @@ const NOTICE_STYLE: Record<string, string> = {
   busy: "border-l-amber bg-amber/[0.06]",
   closed: "border-l-amber bg-amber/[0.06]",
   unavailable: "border-l-amber bg-amber/[0.06]",
-  need_keys: "border-l-amber bg-amber/[0.06]",
   error: "border-l-red bg-red/[0.07]",
 };
 

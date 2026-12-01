@@ -5,12 +5,13 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_admin
+from app.api.play import get_llm_transport
 from app.config import Settings, get_settings
 from app.models import AuditEvent, Participant
 from app.proteus import human, sessions as S
 from app.proteus.errors import NameTaken, NotInSession
 from app.proteus.models import PAttempt, PHint, PIncident, PMember, PMessage, PSession, PSolved, PSuspicion
-from app.proteus.vault import vault
+from app.proteus.llm import check_model
 from app.schemas import ApiResponse, StrictModel
 from pydantic import Field
 
@@ -42,8 +43,7 @@ def overview(_: Participant = Depends(require_admin), db: Session = Depends(get_
         out.append({"id": session.id, "rank": r.rank, "name": r.name, "code": S.display_code(session.code), "members": members,
                     "messages_used": session.messages_used, "message_limit": session.message_limit, "flags": r.flags,
                     "score": r.score, "status": session.status, "strikes": session.strikes,
-                    "cooldown_until": session.cooldown_until.isoformat() if session.cooldown_until else None,
-                    "keys": vault.state(session.id)})  # connected providers and health only, never key values
+                    "cooldown_until": session.cooldown_until.isoformat() if session.cooldown_until else None})
     return ApiResponse(success=True, data=out)
 
 
@@ -94,13 +94,20 @@ def remove_team_member(session_id: str, participant_id: str, admin: Participant 
     return ApiResponse(success=True, data={"removed": True})
 
 
-@router.post("/sessions/{session_id}/purge-keys")
-def purge_keys(session_id: str, admin: Participant = Depends(require_admin), db: Session = Depends(get_db)):
-    session = _get(db, session_id)
-    vault.purge_session(session.id)
-    db.add(AuditEvent(participant_id=admin.id, event_type="p_admin_keys_purged", event_data={"session": session.id}))
-    db.commit()
-    return ApiResponse(success=True, data={"purged": True})
+@router.get("/model")
+def model_status(_: Participant = Depends(require_admin), settings: Settings = Depends(get_settings)):
+    """What the organizer needs to check the internal model: configured or not, host and model name. Never the key."""
+    from urllib.parse import urlsplit
+
+    return ApiResponse(success=True, data={"configured": settings.llm_configured, "host": urlsplit(settings.llm_base_url).netloc,
+                                            "model": settings.llm_model, "has_key": settings.llm_api_key is not None})
+
+
+@router.post("/model/test")
+def model_test(_: Participant = Depends(require_admin), settings: Settings = Depends(get_settings),
+               transport=Depends(get_llm_transport)):
+    check = check_model(settings, transport=transport)
+    return ApiResponse(success=True, data={"ok": check.ok, "category": check.category, "latency_ms": check.latency_ms})
 
 
 @router.post("/sessions/{session_id}/clear-cooldown")

@@ -648,3 +648,12 @@ Signals, each with a weight; server-side signals count most because anything the
 
 Anything beyond the six findings; web search or code tools for the player; real protein data (all numbers
 are fictional and belong to the scenario).
+
+
+## D42. One internal model, no providers (supersedes D26 to D34 on keys and fallback)
+TokenRouter, Groq, the in-memory team key vault, the team key screen and the provider fallback chain are removed.
+The game talks to one OpenAI-compatible endpoint set by `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` (plus optional
+path, auth header and scheme, extra headers, timeouts, max tokens, temperature, JSON mode and TLS verification), see
+`backend/.env.example`. One repair retry stays. Organizers see the host and model on `/admin` and can test the model
+(`GET /api/play-admin/model`, `POST /api/play-admin/model/test`); the key is never returned. With no endpoint
+configured Yani answers "unavailable" and no message is spent.

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useFlags, useTeamActions } from "@/lib/play";
+import { useFlags } from "@/lib/play";
 import { Button } from "@/components/ui/Button";
 import { Panel, Tag } from "@/components/ui/Panel";
 import type { PlayState } from "@/lib/types";
@@ -19,7 +19,6 @@ async function copy(text: string, mark: (v: boolean) => void) {
 
 export function Sidebar({ state }: { state: PlayState }) {
   const flags = useFlags(true);
-  const team = useTeamActions();
   const [copied, setCopied] = useState<string | null>(null);
 
   return (
@@ -69,20 +68,6 @@ export function Sidebar({ state }: { state: PlayState }) {
             </li>
           ))}
         </ul>
-        {state.key_mode === "team_memory" ? (
-          <div className="space-y-2 border-t border-line p-3">
-            <p className="text-xs text-muted">Keys (server memory only)</p>
-            {state.providers.map((p) => (
-              <div key={p} className="flex items-center justify-between gap-2 text-sm">
-                <span>{p}</span>
-                {state.keys[p] ? (
-                  <span className="flex items-center gap-2"><Tag tone={state.keys[p].status === "ready" ? "green" : "amber"}>{state.keys[p].status}</Tag>
-                    <Button variant="ghost" className="!px-2 !py-1" onClick={() => team.disconnect.mutate(p)}>Remove</Button></span>
-                ) : <Tag>not connected</Tag>}
-              </div>
-            ))}
-          </div>
-        ) : null}
       </Panel>
     </div>
   );

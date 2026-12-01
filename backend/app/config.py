@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import AliasChoices, Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MIN_SECRET_LENGTH = 32
@@ -26,30 +26,61 @@ class Settings(BaseSettings):
     # Comma-separated Fernet keys. The first encrypts; all of them decrypt (key rotation).
     key_encryption_secret: SecretStr
 
-    # LLM provider defaults. Teams supply only their own API key (and optionally a model).
-    llm_default_base_url: str = "https://api.tokenrouter.com/v1"
-    llm_default_model: str = "deepseek/deepseek-v4.1-flash-1017-free"
-
     # PROTEUS game (see docs/PROTEUS_PLAN.md)
     message_limit: int = 30
     max_members: int = 6
-    key_mode: str = "dev_shared"  # dev_shared: .env keys for every session; team_memory: teams connect their own
     yani_gruffness: str = "medium"
     board_public: bool = True
-    groq_api_key: SecretStr | None = None  # dev_shared mode only
-    provider_order: str = "tokenrouter,groq"  # first is tried first; for example "groq,tokenrouter" makes Groq primary
-    # Developer-only fallback key, used when env == "dev" and a team has no key. Never in prod.
-    dev_llm_api_key: SecretStr | None = Field(
-        default=None, validation_alias=AliasChoices("TOKENROUTER_API_KEY", "dev_llm_api_key")
-    )
 
-    @field_validator("provider_order")
+    # Internal model endpoint (any OpenAI-compatible /chat/completions server). Everything is optional except
+    # LLM_BASE_URL and LLM_MODEL; with no base URL, Yani answers "unavailable". See backend/.env.example.
+    llm_base_url: str = ""
+    llm_model: str = ""
+    llm_api_key: SecretStr | None = None
+    llm_chat_path: str = "/chat/completions"
+    llm_auth_header: str = "Authorization"
+    llm_auth_scheme: str = "Bearer"  # empty: send the raw key in the header (for example "X-API-Key")
+    llm_extra_headers: str = ""  # optional JSON object, for example {"X-Org": "datalab"}
+    llm_timeout_seconds: float = 45.0  # per call
+    llm_total_timeout_seconds: float = 100.0  # per message, including the one repair retry
+    llm_max_tokens: int = 800
+    llm_temperature: float = 0.0
+    llm_json_mode: bool = True  # send response_format=json_object; retried without it when the server answers 400
+    llm_verify_tls: bool = True  # false only for an internal endpoint with a self-signed certificate
+
+    @field_validator("llm_base_url")
     @classmethod
-    def _known_providers(cls, value: str) -> str:
-        names = [n.strip() for n in value.split(",") if n.strip()]
-        if not names or any(n not in ("tokenrouter", "groq") for n in names):
-            raise ValueError("PROVIDER_ORDER must list tokenrouter and/or groq, comma separated")
-        return ",".join(names)
+    def _clean_base_url(cls, value: str) -> str:
+        value = value.strip().rstrip("/")
+        if value and not value.startswith(("http://", "https://")):
+            raise ValueError("LLM_BASE_URL must start with http:// or https://")
+        return value
+
+    @field_validator("llm_extra_headers")
+    @classmethod
+    def _valid_extra_headers(cls, value: str) -> str:
+        if value.strip():
+            import json
+
+            try:
+                parsed = json.loads(value)
+            except ValueError as exc:
+                raise ValueError("LLM_EXTRA_HEADERS must be a JSON object") from exc
+            if not isinstance(parsed, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in parsed.items()):
+                raise ValueError("LLM_EXTRA_HEADERS must be a JSON object of strings")
+        return value
+
+    @field_validator("llm_api_key")
+    @classmethod
+    def _blank_key_means_unset(cls, value: SecretStr | None) -> SecretStr | None:
+        """`LLM_API_KEY=` in .env is a blank placeholder, not a key."""
+        if value is not None and not value.get_secret_value().strip():
+            return None
+        return value
+
+    @property
+    def llm_configured(self) -> bool:
+        return bool(self.llm_base_url and self.llm_model.strip())
 
     @field_validator("database_url")
     @classmethod
@@ -58,14 +89,6 @@ class Settings(BaseSettings):
         for prefix in ("postgres://", "postgresql://"):
             if value.startswith(prefix):
                 return "postgresql+psycopg://" + value[len(prefix):]
-        return value
-
-    @field_validator("dev_llm_api_key")
-    @classmethod
-    def _blank_dev_key_means_unset(cls, value: SecretStr | None) -> SecretStr | None:
-        """`TOKENROUTER_API_KEY=` in .env is a blank placeholder, not a key."""
-        if value is not None and not value.get_secret_value().strip():
-            return None
         return value
 
     @field_validator("key_encryption_secret")

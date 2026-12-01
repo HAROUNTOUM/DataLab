@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { useSessionState, useStart } from "@/lib/play";
 import { EnterCard } from "@/components/game/EnterCard";
-import { KeysCard } from "@/components/game/KeysCard";
 import { Play } from "@/components/game/Play";
 import { Button } from "@/components/ui/Button";
 import { TopBar } from "@/components/game/TopBar";
@@ -47,13 +46,12 @@ export function Game() {
   if (session.isError) return <Splash text={`Could not reach the lab: ${session.error.message}`} />;
 
   const state = session.data;
-  const needsKeys = state !== null && state !== undefined && state.key_mode === "team_memory" && Object.keys(state.keys).length === 0;
   return (
     <div className="flex h-dvh flex-col">
       <TopBar session={state?.name} onHelp={() => setHelp(true)} />
       {showHelp ? <Walkthrough onClose={closeHelp} /> : null}
       <main id="main" className="min-h-0 flex-1 overflow-y-auto">
-        {!state ? <NotOnATeam /> : needsKeys ? <KeysCard state={state} /> : <Play state={state} start={start.data} />}
+        {!state ? <NotOnATeam /> : <Play state={state} start={start.data} />}
       </main>
     </div>
   );
