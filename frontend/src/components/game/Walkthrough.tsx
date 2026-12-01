@@ -41,7 +41,7 @@ export function Walkthrough({ onClose }: { onClose: () => void }) {
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="walk-title" className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-3">
-      <div className="flex max-h-[92dvh] w-full max-w-3xl flex-col border border-line-strong bg-ink-900">
+      <div className="flex h-[min(40rem,92dvh)] w-full max-w-3xl flex-col rounded-lg border border-line-strong bg-white">
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-3">
           <div>
             <h2 id="walk-title" className="font-mono text-xs text-cyan">How a flag works · practice run</h2>
