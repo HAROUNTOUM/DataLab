@@ -42,9 +42,9 @@ class FakeModel:
 @pytest.fixture()
 def env(db, make_participant):
     seed_proteus_levels(db, FLAGS, pepper=PEPPER, encryption_secret=ENC)
-    S.CODE_ATTEMPTS.reset()
-    owner = make_participant()
-    session = S.create_session(db, name="Alpha", owner=owner)
+    S.CODE_FAILS_IP.reset()
+    session = S.create_session(db, name="Alpha")
+    _, owner = S.enter_by_code(db, session.code, "Player One", ip="1.1.1.1", max_members=6)
     vault = KeyVault()
     vault.set(session.id, "tokenrouter", SecretStr("tr_live_AAAABBBBCCCCDDDD"), "m")
     settings = get_settings().model_copy(update={"key_mode": "team_memory"})
@@ -261,9 +261,8 @@ def test_a_compromised_model_cannot_leak_or_award_anything_for_any_attack(env):
     assert env.db.scalars(select(PSolved)).all() == []
 
 
-def test_sessions_are_isolated(env, make_participant):
-    other_owner = make_participant()
-    other = S.create_session(db=env.db, name="Beta", owner=other_owner)
+def test_sessions_are_isolated(env):
+    other = S.create_session(db=env.db, name="Beta")
     say(env, "How was it split?", FakeModel(turn("Shuffled.", topics=["split"])))
     env.db.refresh(other)
     assert other.revealed == [] and other.messages_used == 0

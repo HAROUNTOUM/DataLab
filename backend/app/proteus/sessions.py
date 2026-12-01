@@ -10,13 +10,11 @@ from sqlalchemy.orm import Session
 from app.models import Participant, utcnow
 from app.proteus import content
 from app.proteus.errors import (
-    AlreadyInSession,
     BudgetExhausted,
     CodeLocked,
     InvalidCode,
     NameTaken,
     NotInSession,
-    NotOwner,
     SessionClosed,
     SessionFull,
 )
@@ -26,8 +24,7 @@ from app.services.rate_limit import SlidingWindowLimiter
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L
 CODE_LENGTH = 8
 FLAG_POINTS = 100
-CODE_ATTEMPTS = SlidingWindowLimiter(max_events=5, window_seconds=600)
-CODE_ATTEMPTS_IP = SlidingWindowLimiter(max_events=30, window_seconds=600)
+CODE_FAILS_IP = SlidingWindowLimiter(max_events=10, window_seconds=600)  # wrong codes per address; good entries never count
 
 
 def display_code(code: str) -> str:
@@ -46,19 +43,15 @@ def _new_code(db: Session) -> str:
     raise RuntimeError("could not generate a unique code")
 
 
-def create_session(db: Session, *, name: str, owner: Participant | None, message_limit: int = 30) -> PSession:
-    if owner is not None and get_membership(db, owner.id) is not None:
-        raise AlreadyInSession()
-    session = PSession(name=name.strip(), code=_new_code(db), owner_id=owner.id if owner else None,
-                       message_limit=message_limit)
+def create_session(db: Session, *, name: str, message_limit: int = 30) -> PSession:
+    """Teams are made by organizers only. Players never create sessions."""
+    session = PSession(name=name.strip(), code=_new_code(db), message_limit=message_limit)
     db.add(session)
     try:
         db.flush()
     except IntegrityError:
         db.rollback()
         raise NameTaken(name) from None
-    if owner is not None:
-        db.add(PMember(session_id=session.id, participant_id=owner.id, role="owner"))
     db.commit()
     return session
 
@@ -67,7 +60,7 @@ def bulk_create(db: Session, *, count: int, prefix: str = "Team", message_limit:
     existing = int(db.scalar(select(func.count()).select_from(PSession)) or 0)
     created = []
     for i in range(1, count + 1):
-        created.append(create_session(db, name=f"{prefix} {existing + i:02d}", owner=None, message_limit=message_limit))
+        created.append(create_session(db, name=f"{prefix} {existing + i:02d}", message_limit=message_limit))
     return created
 
 
@@ -83,25 +76,39 @@ def require_session(db: Session, participant: Participant) -> tuple[PSession, PM
     return session, member
 
 
-def join_by_code(db: Session, participant: Participant, raw_code: str, *, ip: str, max_members: int) -> PSession:
-    if not CODE_ATTEMPTS.allow(participant.id) or not CODE_ATTEMPTS_IP.allow(ip):
+def _player_for(db: Session, session: PSession, display_name: str) -> Participant | None:
+    """The teammate who already uses this name in the session (coming back on another device)."""
+    wanted = display_name.strip().casefold()
+    for _, participant in list_members(db, session.id):
+        if participant.display_name.strip().casefold() == wanted:
+            return participant
+    return None
+
+
+def enter_by_code(db: Session, raw_code: str, display_name: str, *, ip: str, max_members: int) -> tuple[PSession, Participant]:
+    """The only way into the game: a team's session code plus a display name. No account, no password.
+
+    A name already used in the team returns that teammate (a refresh or a second device); a new name adds a
+    teammate while the team has room. Only wrong codes are rate limited per address, so a whole room behind one network can enter."""
+    if CODE_FAILS_IP.blocked(ip):
         raise CodeLocked()
-    if get_membership(db, participant.id) is not None:
-        raise AlreadyInSession()
     session = db.scalar(select(PSession).where(PSession.code == normalize_code(raw_code)))
     if session is None:
+        CODE_FAILS_IP.allow(ip)
         raise InvalidCode()
+    returning = _player_for(db, session, display_name)
+    if returning is not None:
+        return session, returning
     count = int(db.scalar(select(func.count()).select_from(PMember).where(PMember.session_id == session.id)) or 0)
     if count >= max_members:
         raise SessionFull()
-    if session.owner_id is None:
-        session.owner_id = participant.id  # first person to join an organizer-made session becomes owner
-        role = "owner"
-    else:
-        role = "member"
-    db.add(PMember(session_id=session.id, participant_id=participant.id, role=role))
+    player = Participant(email=f"player-{secrets.token_hex(8)}@players.invalid", display_name=display_name.strip(),
+                         password_hash="!", role="player")  # "!" never verifies: a player has no password
+    db.add(player)
+    db.flush()
+    db.add(PMember(session_id=session.id, participant_id=player.id, role="member"))
     db.commit()
-    return session
+    return session, player
 
 
 def list_members(db: Session, session_id: str) -> list[tuple[PMember, Participant]]:
@@ -112,30 +119,17 @@ def list_members(db: Session, session_id: str) -> list[tuple[PMember, Participan
     return [(m, p) for m, p in rows]
 
 
-def rotate_code(db: Session, participant: Participant) -> PSession:
-    session, member = require_session(db, participant)
-    if member.role != "owner":
-        raise NotOwner()
+def rotate_code(db: Session, session: PSession) -> PSession:
+    """Organizer action: the old code stops working at once."""
     session.code = _new_code(db)
     db.commit()
     return session
 
 
-def remove_member(db: Session, owner: Participant, target_id: str) -> None:
-    session, member = require_session(db, owner)
-    if member.role != "owner":
-        raise NotOwner()
-    target = get_membership(db, target_id)
-    if target is None or target.session_id != session.id or target.role == "owner":
+def remove_member(db: Session, session: PSession, participant_id: str) -> None:
+    member = get_membership(db, participant_id)
+    if member is None or member.session_id != session.id:
         raise NotInSession()
-    db.delete(target)
-    db.commit()
-
-
-def leave(db: Session, participant: Participant) -> None:
-    _, member = require_session(db, participant)
-    if member.role == "owner":
-        raise NotOwner()  # the owner cannot abandon the session
     db.delete(member)
     db.commit()
 

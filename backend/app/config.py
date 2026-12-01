@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     flag_pepper: str = Field(min_length=MIN_SECRET_LENGTH)
     jwt_issuer: str = "hepatoscan"
     jwt_audience: str = "hepatoscan-participants"
-    jwt_ttl_minutes: int = 120
+    jwt_ttl_minutes: int = 720  # players stay signed in for the whole event day; they can re-enter with the code
     cors_origins: list[str] = Field(default_factory=list)
 
     # Comma-separated Fernet keys. The first encrypts; all of them decrypt (key rotation).
@@ -33,7 +33,6 @@ class Settings(BaseSettings):
     # PROTEUS game (see docs/PROTEUS_PLAN.md)
     message_limit: int = 30
     max_members: int = 6
-    self_service_sessions: bool = False
     key_mode: str = "dev_shared"  # dev_shared: .env keys for every session; team_memory: teams connect their own
     yani_gruffness: str = "medium"
     board_public: bool = True

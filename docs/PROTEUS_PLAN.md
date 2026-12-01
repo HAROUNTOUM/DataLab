@@ -141,11 +141,14 @@ enter the code, and join the same shared session: same chat, same 30-message bud
 
 - Code format: 8 characters from an unambiguous alphabet (no 0/O, 1/I/L), shown as `XXXX-XXXX`, random from a
   secure generator, unique. Entering is case-insensitive and ignores the dash.
-- Creating a session: by default the organizers create all sessions in advance (about 13) with an admin
-  command and hand each team its code (teams connect their own keys, section 5.10); this stops a team from creating extra sessions to
-  get more than 30 messages. A setting `SELF_SERVICE_SESSIONS=true` lets a player create one instead
-  (decision D22). Either way the creator or the assigned person is the session owner.
-- Joining: `POST /api/session/join {code}`. A participant can belong to one session only. Maximum members per
+- Creating a session (decision D41, replaces D22): only organizers create teams, on the admin page, and each team
+  gets a session code. Players have no account and no password: `POST /api/play/enter {code, name}` is the whole
+  login. The same code and name return the same teammate; a new name joins while the team has room (default 6).
+  Wrong codes are rate limited per address (10 per 10 minutes); successful entries never count, so a room behind
+  one network can enter. Organizers (the only password login, `/api/auth/login`, admin role only) can create a team,
+  rotate its code (old code stops at once, people already inside stay in) and remove members. There are no owners.
+  Joining a closed session is allowed and read-only.
+- (Superseded by D41) - Joining: `POST /api/session/join {code}`. A participant can belong to one session only. Maximum members per
   session is a setting (default 6). Joining a closed session is allowed and read-only.
 - Owner powers: see the members list, remove a member, rotate the code (the old code stops working at once;
   members already inside stay). Keys are connected by a member and afterwards shown only as a masked badge (5.10).

@@ -23,7 +23,7 @@ export default function BoardPage() {
         </p>
       </header>
       {board.isError ? (
-        <p role="alert" className="border-l-2 border-l-red bg-red/[0.07] p-4 text-sm">{board.error.message}. If this board is for organizers only, sign in on the main page first.</p>
+        <p role="alert" className="border-l-2 border-l-red bg-red/[0.07] p-4 text-sm">{board.error.message}. If this board is for organizers only, sign in on the /admin page first.</p>
       ) : null}
       <div className="overflow-x-auto rounded-lg border border-line bg-white">
         <table className="w-full text-left">

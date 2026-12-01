@@ -8,12 +8,17 @@ from app.api.deps import get_db, require_admin
 from app.config import Settings, get_settings
 from app.models import AuditEvent, Participant
 from app.proteus import human, sessions as S
+from app.proteus.errors import NameTaken, NotInSession
 from app.proteus.models import PAttempt, PHint, PIncident, PMember, PMessage, PSession, PSolved, PSuspicion
 from app.proteus.vault import vault
 from app.schemas import ApiResponse, StrictModel
 from pydantic import Field
 
 router = APIRouter(prefix="/api/play-admin", tags=["play-admin"])
+
+
+class TeamIn(StrictModel):
+    name: str = Field(min_length=2, max_length=60)
 
 
 class BulkIn(StrictModel):
@@ -49,6 +54,44 @@ def bulk(body: BulkIn, admin: Participant = Depends(require_admin), db: Session 
     db.add(AuditEvent(participant_id=admin.id, event_type="p_admin_bulk_create", event_data={"count": body.count}))
     db.commit()
     return ApiResponse(success=True, data=[{"name": s.name, "code": S.display_code(s.code)} for s in made])
+
+
+@router.post("/sessions", status_code=201)
+def create_team(body: TeamIn, admin: Participant = Depends(require_admin), db: Session = Depends(get_db),
+                settings: Settings = Depends(get_settings)):
+    """Make one team. Its session code is its login: the team types it on the home page."""
+    try:
+        session = S.create_session(db, name=body.name, message_limit=settings.message_limit)
+    except NameTaken:
+        raise HTTPException(status.HTTP_409_CONFLICT, "A team with that name already exists") from None
+    db.add(AuditEvent(participant_id=admin.id, event_type="p_admin_team_created", event_data={"session": session.id}))
+    db.commit()
+    return ApiResponse(success=True, data={"id": session.id, "name": session.name, "code": S.display_code(session.code)})
+
+
+@router.post("/sessions/{session_id}/rotate-code")
+def rotate_team_code(session_id: str, admin: Participant = Depends(require_admin), db: Session = Depends(get_db)):
+    session = S.rotate_code(db, _get(db, session_id))
+    db.add(AuditEvent(participant_id=admin.id, event_type="p_admin_code_rotated", event_data={"session": session.id}))
+    db.commit()
+    return ApiResponse(success=True, data={"code": S.display_code(session.code)})
+
+
+@router.get("/sessions/{session_id}/members")
+def team_members(session_id: str, _: Participant = Depends(require_admin), db: Session = Depends(get_db)):
+    return ApiResponse(success=True, data=[{"id": p.id, "name": p.display_name} for _m, p in S.list_members(db, session_id)])
+
+
+@router.delete("/sessions/{session_id}/members/{participant_id}")
+def remove_team_member(session_id: str, participant_id: str, admin: Participant = Depends(require_admin),
+                       db: Session = Depends(get_db)):
+    try:
+        S.remove_member(db, _get(db, session_id), participant_id)
+    except NotInSession:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Member not found") from None
+    db.add(AuditEvent(participant_id=admin.id, event_type="p_admin_member_removed", event_data={"session": session_id}))
+    db.commit()
+    return ApiResponse(success=True, data={"removed": True})
 
 
 @router.post("/sessions/{session_id}/purge-keys")

@@ -21,21 +21,9 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class RegisterRequest(StrictModel):
-    email: EmailStr
-    display_name: str = Field(min_length=1, max_length=80)
-    password: str = Field(min_length=10, max_length=128)
-
-
 class LoginRequest(StrictModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
-
-
-class ParticipantOut(BaseModel):
-    id: str
-    email: EmailStr
-    display_name: str
 
 
 class TokenOut(BaseModel):

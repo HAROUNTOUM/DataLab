@@ -30,6 +30,15 @@ class SlidingWindowLimiter:
             events.append(now)
             return True
 
+    def blocked(self, key: str) -> bool:
+        """True when the key is at its limit. Does not record an event."""
+        now = self._clock()
+        with self._lock:
+            events = self._events[key]
+            while events and now - events[0] >= self._window:
+                events.popleft()
+            return len(events) >= self._max
+
     def reset(self) -> None:
         with self._lock:
             self._events.clear()

@@ -4,7 +4,7 @@ from sqlalchemy import select
 from app.config import get_settings
 from app.proteus import sessions as S
 from app.proteus.errors import (
-    AlreadyInSession, BudgetExhausted, CodeLocked, InvalidCode, NotOwner, SessionClosed, SessionFull,
+    BudgetExhausted, CodeLocked, InvalidCode, NotInSession, SessionClosed, SessionFull,
 )
 from app.proteus.models import PLevel, PSolved
 from app.proteus.seed import reveal_flag, seed_proteus_levels
@@ -17,83 +17,75 @@ FLAGS = {str(i): f"FLAG{{TEST_{i}}}" for i in range(1, 7)}
 
 @pytest.fixture(autouse=True)
 def _reset_limiters():
-    S.CODE_ATTEMPTS.reset()
-    S.CODE_ATTEMPTS_IP.reset()
+    S.CODE_FAILS_IP.reset()
 
 
-def join(db, p, code, ip="1.1.1.1", maxm=6):
-    return S.join_by_code(db, p, code, ip=ip, max_members=maxm)
+def enter(db, code, name="Ada", ip="1.1.1.1", maxm=6):
+    return S.enter_by_code(db, code, name, ip=ip, max_members=maxm)
 
 
-def test_codes_have_the_planned_shape_and_are_unique(db, make_participant):
-    a = S.create_session(db, name="Alpha", owner=make_participant())
-    b = S.create_session(db, name="Beta", owner=make_participant())
+def test_codes_have_the_planned_shape_and_are_unique(db):
+    a = S.create_session(db, name="Alpha")
+    b = S.create_session(db, name="Beta")
     assert len(a.code) == 8 and set(a.code) <= set(S.CODE_ALPHABET) and a.code != b.code
     assert S.display_code(a.code) == f"{a.code[:4]}-{a.code[4:]}"
 
 
-def test_joining_tolerates_case_and_dash_and_shares_the_session(db, make_participant):
-    owner, mate = make_participant(), make_participant()
-    s = S.create_session(db, name="Alpha", owner=owner)
-    joined = join(db, mate, S.display_code(s.code).lower())
-    assert joined.id == s.id
-    assert {m.role for m, _ in S.list_members(db, s.id)} == {"owner", "member"}
+def test_a_code_and_a_name_are_the_whole_login_and_teammates_share_the_session(db):
+    s = S.create_session(db, name="Alpha")
+    joined, ada = enter(db, S.display_code(s.code).lower(), "Ada")
+    _, bob = enter(db, s.code, "Bob")
+    assert joined.id == s.id and ada.id != bob.id
+    assert ada.role == "player" and ada.password_hash == "!" and ada.email.endswith("@players.invalid")
+    assert {m.role for m, _ in S.list_members(db, s.id)} == {"member"}
 
 
-def test_wrong_codes_all_look_the_same_and_lock_out(db, make_participant):
-    p = make_participant()
-    for _ in range(5):
+def test_the_same_name_returns_the_same_teammate(db):
+    s = S.create_session(db, name="Alpha")
+    _, first = enter(db, s.code, "Ada")
+    _, again = enter(db, s.code, "  ada ")
+    assert again.id == first.id and len(S.list_members(db, s.id)) == 1
+
+
+def test_wrong_codes_all_look_the_same_and_lock_out_per_address_but_good_entries_never_count(db):
+    s = S.create_session(db, name="Alpha")
+    for i in range(10):
+        enter(db, s.code, f"Player {i}", maxm=50)  # a room behind one network is fine
+    for _ in range(10):
         with pytest.raises(InvalidCode):
-            join(db, p, "ZZZZZZZZ")
+            enter(db, "ZZZZZZZZ")
     with pytest.raises(CodeLocked):
-        join(db, p, "ZZZZZZZZ")
+        enter(db, "ZZZZZZZZ")
+    assert enter(db, s.code, "Other address", ip="2.2.2.2", maxm=50)
 
 
-def test_one_session_per_participant_and_member_cap(db, make_participant):
-    owner = make_participant()
-    s = S.create_session(db, name="Alpha", owner=owner)
-    with pytest.raises(AlreadyInSession):
-        S.create_session(db, name="Other", owner=owner)
-    with pytest.raises(AlreadyInSession):
-        join(db, owner, s.code)
-    for _ in range(2):
-        join(db, make_participant(), s.code, maxm=3)
+def test_member_cap(db):
+    s = S.create_session(db, name="Alpha")
+    for i in range(3):
+        enter(db, s.code, f"P{i}", maxm=3)
     with pytest.raises(SessionFull):
-        join(db, make_participant(), s.code, maxm=3)
+        enter(db, s.code, "Late", maxm=3)
+    assert enter(db, s.code, "P1", maxm=3)  # a teammate already inside can always come back
 
 
-def test_rotation_kills_the_old_code_and_only_the_owner_can_rotate(db, make_participant):
-    owner, mate = make_participant(), make_participant()
-    s = S.create_session(db, name="Alpha", owner=owner)
+def test_rotation_kills_the_old_code(db):
+    s = S.create_session(db, name="Alpha")
     old = s.code
-    join(db, mate, old)
-    with pytest.raises(NotOwner):
-        S.rotate_code(db, mate)
-    S.rotate_code(db, owner)
+    _, ada = enter(db, old, "Ada")
+    S.rotate_code(db, s)
     with pytest.raises(InvalidCode):
-        join(db, make_participant(), old)
+        enter(db, old, "Bob")
+    assert S.get_membership(db, ada.id) is not None  # people already inside stay in
 
 
-def test_owner_can_remove_members_and_members_can_leave(db, make_participant):
-    owner, mate, other = make_participant(), make_participant(), make_participant()
-    s = S.create_session(db, name="Alpha", owner=owner)
-    join(db, mate, s.code)
-    join(db, other, s.code)
-    S.remove_member(db, owner, mate.id)
-    assert S.get_membership(db, mate.id) is None
-    S.leave(db, other)
-    with pytest.raises(NotOwner):
-        S.leave(db, owner)
-
-
-def test_organizer_made_session_gets_its_owner_from_the_first_joiner(db, make_participant):
-    [s] = S.bulk_create(db, count=1)
-    assert s.owner_id is None
-    first, second = make_participant(), make_participant()
-    join(db, first, s.code)
-    join(db, second, s.code)
-    roles = {p.id: m.role for m, p in S.list_members(db, s.id)}
-    assert roles[first.id] == "owner" and roles[second.id] == "member"
+def test_the_organizer_can_remove_a_member(db):
+    s = S.create_session(db, name="Alpha")
+    other = S.create_session(db, name="Beta")
+    _, ada = enter(db, s.code, "Ada")
+    with pytest.raises(NotInSession):
+        S.remove_member(db, other, ada.id)
+    S.remove_member(db, s, ada.id)
+    assert S.get_membership(db, ada.id) is None
 
 
 def test_bulk_create_makes_distinct_named_sessions(db):
@@ -102,7 +94,7 @@ def test_bulk_create_makes_distinct_named_sessions(db):
 
 
 def test_budget_is_spent_atomically_and_closes_at_the_limit(db, make_participant):
-    s = S.create_session(db, name="Alpha", owner=make_participant(), message_limit=3)
+    s = S.create_session(db, name="Alpha", message_limit=3)
     for expected in (1, 2, 3):
         assert S.use_message(db, s) == expected
     assert s.status == "closed" and s.closed_at is not None
@@ -113,7 +105,7 @@ def test_budget_is_spent_atomically_and_closes_at_the_limit(db, make_participant
 
 
 def test_hints_follow_the_lowest_unsolved_level_with_two_paid_tiers(db, make_participant):
-    s = S.create_session(db, name="Alpha", owner=make_participant())
+    s = S.create_session(db, name="Alpha")
     h1, h2, h3 = S.next_hint(db, s), S.next_hint(db, s), S.next_hint(db, s)
     assert (h1.level, h1.tier, h1.cost) == ("1", 1, 10) and h1.text
     assert (h2.tier, h2.cost) == (2, 20) and h3.exhausted and h3.text is None
@@ -125,16 +117,16 @@ def test_hints_follow_the_lowest_unsolved_level_with_two_paid_tiers(db, make_par
 
 
 def test_five_hint_presses_on_one_level_cost_30_in_total(db, make_participant):
-    s = S.create_session(db, name="Alpha", owner=make_participant())
+    s = S.create_session(db, name="Alpha")
     for _ in range(5):
         S.next_hint(db, s)
     assert S.hint_cost_total(db, s.id) == 30
 
 
 def test_ranking_orders_by_flags_score_messages_then_time(db, make_participant):
-    a = S.create_session(db, name="A", owner=make_participant())
-    b = S.create_session(db, name="B", owner=make_participant())
-    c = S.create_session(db, name="C", owner=make_participant())
+    a = S.create_session(db, name="A")
+    b = S.create_session(db, name="B")
+    c = S.create_session(db, name="C")
     for sess, levels in ((a, ["1", "2"]), (b, ["1", "2"]), (c, ["1"])):
         for lv in levels:
             db.add(PSolved(session_id=sess.id, level_key=lv))

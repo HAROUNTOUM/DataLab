@@ -10,15 +10,14 @@ from app.api.deps import get_current_participant, get_db
 from app.config import Settings, get_settings
 from app.models import AuditEvent, Participant
 from app.proteus import content, engine as E, human, sessions as S
-from app.proteus.errors import (
-    AlreadyInSession, CodeLocked, InvalidCode, NameTaken, NotInSession, NotOwner, SessionFull,
-)
+from app.proteus.errors import CodeLocked, InvalidCode, NotInSession, SessionFull
 from app.proteus.models import PMessage, PSession
 from app.proteus.providers import ORDER, PROVIDERS, ensure_dev_keys, validate_key
 from app.proteus.seed import reveal_flag
 from app.proteus.threat import cooldown_remaining
 from app.proteus.vault import vault
 from app.schemas import ApiResponse, StrictModel
+from app.security import create_access_token
 from app.services.rate_limit import SlidingWindowLimiter
 
 router = APIRouter(prefix="/api/play", tags=["play"])
@@ -41,15 +40,19 @@ class StartOut(BaseModel):
     message_limit: int
     key_mode: str
     providers: list[str]
-    self_service: bool
 
 
-class CreateIn(StrictModel):
-    name: str = Field(min_length=2, max_length=60)
-
-
-class JoinIn(StrictModel):
+class EnterIn(StrictModel):
     code: str = Field(min_length=4, max_length=16)
+    name: str = Field(min_length=2, max_length=40)
+
+    @field_validator("name")
+    @classmethod
+    def _clean_name(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 2 or not v.isprintable():
+            raise ValueError("invalid name")
+        return v
 
 
 class KeyIn(StrictModel):
@@ -106,7 +109,6 @@ def _state(db: Session, participant: Participant, session: PSession, role: str, 
     members = [{"id": p.id, "name": p.display_name, "role": m.role} for m, p in S.list_members(db, session.id)]
     return {
         "name": session.name, "role": role, "status": session.status,
-        "code": S.display_code(session.code) if role == "owner" else None,
         "members": members, "messages_used": session.messages_used, "message_limit": session.message_limit,
         "messages_left": max(0, session.message_limit - session.messages_used),
         "flags_found": len(solved), "flags_total": TOTAL_LEVELS, "score": S.score(db, session.id),
@@ -119,8 +121,7 @@ def _state(db: Session, participant: Participant, session: PSession, role: str, 
 @router.get("/start", response_model=ApiResponse[StartOut])
 def start(settings: Settings = Depends(get_settings)):
     return _ok(StartOut(story=content.render_story(settings.message_limit), greeting=content.load_greeting(),
-                        message_limit=settings.message_limit, key_mode=settings.key_mode, providers=list(ORDER),
-                        self_service=settings.self_service_sessions))
+                        message_limit=settings.message_limit, key_mode=settings.key_mode, providers=list(ORDER)))
 
 
 @router.get("/session")
@@ -130,76 +131,21 @@ def session_state(participant: Participant = Depends(get_current_participant), d
     return _ok(_state(db, participant, session, role, settings))
 
 
-@router.post("/session", status_code=201)
-def create_session(body: CreateIn, participant: Participant = Depends(get_current_participant),
-                   db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
-    if not settings.self_service_sessions:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Sessions are created by the organizers. Ask for your session code.")
-    try:
-        session = S.create_session(db, name=body.name, owner=participant, message_limit=settings.message_limit)
-    except AlreadyInSession:
-        raise HTTPException(status.HTTP_409_CONFLICT, "You are already in a session") from None
-    except NameTaken:
-        raise HTTPException(status.HTTP_409_CONFLICT, "That name is taken") from None
-    return _ok(_state(db, participant, session, "owner", settings))
-
-
-@router.post("/session/join")
-def join(body: JoinIn, request: Request, participant: Participant = Depends(get_current_participant),
-         db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
+@router.post("/enter")
+def enter(body: EnterIn, request: Request, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
+    """Public. A team's session code and a display name are the whole login."""
     ip = request.client.host if request.client else "unknown"
     try:
-        session = S.join_by_code(db, participant, body.code, ip=ip, max_members=settings.max_members)
+        session, player = S.enter_by_code(db, body.code, body.name, ip=ip, max_members=settings.max_members)
     except CodeLocked:
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts. Try again in a few minutes.") from None
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many wrong codes. Try again in a few minutes.") from None
     except InvalidCode:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That code does not work.") from None
-    except AlreadyInSession:
-        raise HTTPException(status.HTTP_409_CONFLICT, "You are already in a session") from None
     except SessionFull:
-        raise HTTPException(status.HTTP_409_CONFLICT, "That session is full") from None
-    db.add(AuditEvent(participant_id=participant.id, event_type="p_session_joined", event_data={"session": session.id}))
+        raise HTTPException(status.HTTP_409_CONFLICT, "That team is full.") from None
+    db.add(AuditEvent(participant_id=player.id, event_type="p_entered", event_data={"session": session.id}))
     db.commit()
-    session, role = _member(db, participant)
-    return _ok(_state(db, participant, session, role, settings))
-
-
-@router.post("/session/code/rotate")
-def rotate(participant: Participant = Depends(get_current_participant), db: Session = Depends(get_db),
-           settings: Settings = Depends(get_settings)):
-    try:
-        session = S.rotate_code(db, participant)
-    except NotInSession:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "You are not in a session") from None
-    except NotOwner:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the session owner can do that") from None
-    db.add(AuditEvent(participant_id=participant.id, event_type="p_code_rotated", event_data={"session": session.id}))
-    db.commit()
-    return _ok(_state(db, participant, session, "owner", settings))
-
-
-@router.delete("/session/members/{member_id}")
-def remove_member(member_id: str, participant: Participant = Depends(get_current_participant),
-                  db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
-    try:
-        S.remove_member(db, participant, member_id)
-    except NotOwner:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the session owner can do that") from None
-    except NotInSession:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Member not found") from None
-    session, role = _member(db, participant)
-    return _ok(_state(db, participant, session, role, settings))
-
-
-@router.post("/session/leave")
-def leave(participant: Participant = Depends(get_current_participant), db: Session = Depends(get_db)):
-    try:
-        S.leave(db, participant)
-    except NotInSession:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "You are not in a session") from None
-    except NotOwner:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "The owner cannot leave the session") from None
-    return _ok({"left": True})
+    return _ok({"access_token": create_access_token(player.id), "token_type": "bearer"})
 
 
 @router.post("/keys")

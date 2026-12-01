@@ -22,7 +22,7 @@ export function TopBar({ session, onHelp }: { session?: string; onHelp?: () => v
         </nav>
         <div className="ml-auto flex items-center gap-3">
           {session ? <span className="hidden rounded-full border border-line px-3 py-1 text-xs font-medium text-muted sm:inline">{session}</span> : null}
-          {state === "authed" ? <Button variant="ghost" onClick={logout}>Sign out</Button> : null}
+          {state === "authed" ? <Button variant="ghost" onClick={logout}>Leave</Button> : null}
         </div>
       </div>
     </header>

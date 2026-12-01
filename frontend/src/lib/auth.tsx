@@ -3,13 +3,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, subscribeToken, tokenStore } from "@/lib/api";
-import type { Participant } from "@/lib/types";
 
 type AuthState = "loading" | "authed" | "anon";
 type AuthContextValue = {
   state: AuthState;
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, displayName: string, password: string) => Promise<void>;
+  enter: (code: string, name: string) => Promise<void>;
   logout: () => void;
 };
 
@@ -35,17 +34,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     tokenStore.set(data.access_token);
   }, []);
 
-  const register = useCallback(
-    async (email: string, displayName: string, password: string) => {
-      await api.post<Participant>("/api/auth/register", { email, display_name: displayName, password });
-      await login(email, password);
-    },
-    [login],
-  );
+  // Players have no account: a team's session code and a display name are the whole login.
+  const enter = useCallback(async (code: string, name: string) => {
+    const data = await api.post<{ access_token: string }>("/api/play/enter", { code, name });
+    tokenStore.set(data.access_token);
+  }, []);
 
   const logout = useCallback(() => tokenStore.clear(), []);
 
-  const value = useMemo(() => ({ state, login, register, logout }), [state, login, register, logout]);
+  const value = useMemo(() => ({ state, login, enter, logout }), [state, login, enter, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

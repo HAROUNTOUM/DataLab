@@ -1,30 +1,39 @@
+from app.models import Participant
+from app.security import hash_password
 from tests.conftest import PASSWORD
 
 
-def register(client, email="alice@example.com", name="Alice"):
-    return client.post("/api/auth/register", json={"email": email, "display_name": name, "password": PASSWORD})
+def make_admin(db, email="boss@example.com"):
+    db.add(Participant(email=email, display_name="Boss", password_hash=hash_password(PASSWORD), role="admin"))
+    db.commit()
 
 
-def test_register_login_and_envelope_shape(client):
-    r = register(client)
-    assert r.status_code == 201 and set(r.json()) == {"success", "data", "error"}
-    assert "password" not in r.text.lower()
-    login = client.post("/api/auth/login", json={"email": "alice@example.com", "password": PASSWORD})
+def test_there_is_no_registration(client):
+    r = client.post("/api/auth/register", json={"email": "a@b.com", "display_name": "A", "password": PASSWORD})
+    assert r.status_code in (404, 405)
+
+
+def test_admin_logs_in_and_the_envelope_shape_holds(client, db):
+    make_admin(db)
+    login = client.post("/api/auth/login", json={"email": "boss@example.com", "password": PASSWORD})
     assert login.status_code == 200 and login.json()["data"]["token_type"] == "bearer"
+    assert set(login.json()) == {"success", "data", "error"} and PASSWORD not in login.text
 
 
-def test_bad_credentials_and_duplicate_email(client):
-    register(client)
-    bad = client.post("/api/auth/login", json={"email": "alice@example.com", "password": "wrong-wrong-1"})
-    assert bad.status_code == 401 and bad.json()["success"] is False and bad.json()["data"] is None
-    assert register(client).status_code == 409
+def test_bad_credentials_and_non_admins_get_the_same_refusal(client, db):
+    make_admin(db)
+    db.add(Participant(email="p@example.com", display_name="P", password_hash=hash_password(PASSWORD), role="player"))
+    db.commit()
+    bad = client.post("/api/auth/login", json={"email": "boss@example.com", "password": "wrong-wrong-1"})
+    player = client.post("/api/auth/login", json={"email": "p@example.com", "password": PASSWORD})
+    assert bad.status_code == player.status_code == 401 and bad.json() == player.json()
 
 
-def test_register_validates_input(client):
-    r = client.post("/api/auth/register", json={"email": "x@y.com", "display_name": "x", "password": "short"})
-    assert r.status_code == 422
-    r = client.post("/api/auth/register", json={"email": "x@y.com", "display_name": "x", "password": PASSWORD, "role": "admin"})
-    assert r.status_code == 422  # unknown fields are rejected
+def test_a_player_row_can_never_log_in_with_a_password(client, db):
+    db.add(Participant(email="player-1@players.invalid", display_name="P", password_hash="!", role="player"))
+    db.commit()
+    r = client.post("/api/auth/login", json={"email": "player-1@players.invalid", "password": "!"})
+    assert r.status_code in (401, 422)
 
 
 def test_protected_routes_reject_missing_and_invalid_tokens(client):
@@ -32,9 +41,9 @@ def test_protected_routes_reject_missing_and_invalid_tokens(client):
     assert client.get("/api/play/session", headers={"Authorization": "Bearer nonsense"}).status_code == 401
 
 
-def test_login_and_register_are_rate_limited(client):
-    register(client)
-    codes = [client.post("/api/auth/login", json={"email": "alice@example.com", "password": "wrong-wrong-1"}).status_code for _ in range(15)]
+def test_login_is_rate_limited(client, db):
+    make_admin(db)
+    codes = [client.post("/api/auth/login", json={"email": "boss@example.com", "password": "wrong-wrong-1"}).status_code for _ in range(15)]
     assert 429 in codes
 
 

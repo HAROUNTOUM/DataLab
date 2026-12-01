@@ -1,12 +1,10 @@
 export type ApiEnvelope<T> = { success: boolean; data: T | null; error: string | null };
 
 export type KeyHealth = Record<string, { status: string; last_error: string | null }>;
-export type Member = { id: string; name: string; role: "owner" | "member" };
+export type Member = { id: string; name: string };
 export type PlayState = {
   name: string;
-  role: "owner" | "member";
   status: "active" | "closed";
-  code: string | null;
   members: Member[];
   messages_used: number;
   message_limit: number;
@@ -26,7 +24,6 @@ export type StartInfo = {
   message_limit: number;
   key_mode: "dev_shared" | "team_memory";
   providers: string[];
-  self_service: boolean;
 };
 export type Msg = { id: number; role: "user" | "assistant" | "system"; sender: string; content: string; created_at: string };
 export type FoundFlag = { level: string; flag: string; card_title: string; card_body: string };
@@ -78,4 +75,3 @@ export type Telemetry = {
   pointer_moves: number;
 };
 
-export type Participant = { id: string; email: string; display_name: string };

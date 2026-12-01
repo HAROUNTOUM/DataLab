@@ -2,8 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/auth";
-import { useAdminActions, useAdminOverview, useIncidents, useStart, useSuspects } from "@/lib/play";
-import { AuthCard } from "@/components/game/AuthCard";
+import { useAdminActions, useAdminOverview, useIncidents, useSuspects, useTeamMembers } from "@/lib/play";
+import { AdminLogin } from "@/components/game/AdminLogin";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
 import { Panel, Tag } from "@/components/ui/Panel";
@@ -12,17 +12,18 @@ import { Panel, Tag } from "@/components/ui/Panel";
 export default function AdminPage() {
   const { state: auth, logout } = useAuth();
   const authed = auth === "authed";
-  const start = useStart();
   const overview = useAdminOverview(authed);
   const incidents = useIncidents(authed);
   const suspects = useSuspects(authed);
   const actions = useAdminActions();
+  const [teamName, setTeamName] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
   const [count, setCount] = useState("13");
   const [prefix, setPrefix] = useState("Team");
   const made = actions.bulk.data;
 
   if (auth === "loading") return null;
-  if (!authed) return <AuthCard start={start.data} />;
+  if (!authed) return <AdminLogin />;
   if (overview.isError) {
     return (
       <main className="mx-auto max-w-xl p-8 text-center">
@@ -31,6 +32,10 @@ export default function AdminPage() {
       </main>
     );
   }
+  const onCreate = (e: FormEvent) => {
+    e.preventDefault();
+    if (teamName.trim().length >= 2) actions.create.mutate(teamName.trim(), { onSuccess: () => setTeamName("") });
+  };
   const onBulk = (e: FormEvent) => {
     e.preventDefault();
     actions.bulk.mutate({ count: Number(count), prefix });
@@ -43,7 +48,20 @@ export default function AdminPage() {
         <Button variant="ghost" onClick={logout}>Sign out</Button>
       </header>
 
-      <Panel id="bulk" title="Create sessions">
+      <Panel id="team" title="Create a team">
+        <form onSubmit={onCreate} className="flex flex-wrap items-end gap-3 p-4">
+          <label className="text-xs text-muted">Team name<Input value={teamName} onChange={(e) => setTeamName(e.target.value)} maxLength={60} className="mt-1 w-64" /></label>
+          <Button type="submit" disabled={actions.create.isPending || teamName.trim().length < 2}>Create team</Button>
+          {actions.create.isError ? <p role="alert" className="text-sm text-red">{actions.create.error.message}</p> : null}
+        </form>
+        {actions.create.data ? (
+          <p role="status" className="border-t border-line p-4 text-sm">
+            <strong>{actions.create.data.name}</strong> is ready. Give the team this session code: <strong className="font-mono text-lg tracking-[0.15em]">{actions.create.data.code}</strong>. The team types it on the home page to enter.
+          </p>
+        ) : null}
+      </Panel>
+
+      <Panel id="bulk" title="Create many teams at once">
         <form onSubmit={onBulk} className="flex flex-wrap items-end gap-3 p-4">
           <label className="text-xs text-muted">How many<Input value={count} onChange={(e) => setCount(e.target.value)} inputMode="numeric" className="mt-1 w-24" /></label>
           <label className="text-xs text-muted">Name prefix<Input value={prefix} onChange={(e) => setPrefix(e.target.value)} className="mt-1 w-40" /></label>
@@ -76,12 +94,17 @@ export default function AdminPage() {
                   <td className="px-3 py-2">{Object.keys(r.keys).length === 0 ? <Tag>none</Tag> : Object.entries(r.keys).map(([p, k]) => <Tag key={p} tone={k.status === "ready" ? "green" : "amber"}>{p}: {k.status}</Tag>)}</td>
                   <td className="px-3 py-2">{r.strikes ? <Tag tone="red">{r.strikes} strikes</Tag> : <Tag>clean</Tag>}</td>
                   <td className="flex flex-wrap gap-1.5 px-3 py-2">
+                    <Button variant="ghost" className="!px-2 !py-1" onClick={() => setOpen(open === r.id ? null : r.id)}>Members</Button>
+                    <Button variant="ghost" className="!px-2 !py-1" onClick={() => window.confirm(`New code for ${r.name}? The old code stops working.`) && actions.rotate.mutate(r.id)}>New code</Button>
                     <Button variant="ghost" className="!px-2 !py-1" onClick={() => actions.purge.mutate(r.id)}>Purge keys</Button>
                     <Button variant="ghost" className="!px-2 !py-1" onClick={() => actions.clear.mutate(r.id)}>Clear cooldown</Button>
                     <Button variant="danger" className="!px-2 !py-1" onClick={() => window.confirm(`Reset ${r.name}? All messages, flags and hints are deleted.`) && actions.reset.mutate(r.id)}>Reset</Button>
                   </td>
                 </tr>
-              ))}
+              )).flatMap((row, i) => {
+                const id = (overview.data ?? [])[i]?.id;
+                return open === id && id ? [row, <MembersRow key={`${id}-m`} session={id} onRemove={(member) => actions.removeMember.mutate({ session: id, member })} />] : [row];
+              })}
             </tbody>
           </table>
         </div>
@@ -115,5 +138,25 @@ export default function AdminPage() {
         </Panel>
       </div>
     </main>
+  );
+}
+
+function MembersRow({ session, onRemove }: { session: string; onRemove: (member: string) => void }) {
+  const members = useTeamMembers(session);
+  return (
+    <tr className="border-t border-line bg-ink-850">
+      <td colSpan={10} className="px-3 py-2">
+        {(members.data ?? []).length === 0 ? <span className="text-xs text-muted">Nobody has entered yet.</span> : (
+          <ul className="flex flex-wrap gap-2">
+            {(members.data ?? []).map((m) => (
+              <li key={m.id} className="flex items-center gap-2 rounded-full border border-line bg-white px-3 py-1 text-sm">
+                {m.name}
+                <button type="button" aria-label={`Remove ${m.name}`} className="text-red hover:underline" onClick={() => window.confirm(`Remove ${m.name} from the team?`) && onRemove(m.id)}>Remove</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </td>
+    </tr>
   );
 }

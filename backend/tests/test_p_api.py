@@ -14,6 +14,7 @@ from app.proteus.models import PHold, PSuspicion
 from app.proteus.seed import seed_proteus_levels
 from app.proteus.vault import vault
 from app.services.rate_limit import SlidingWindowLimiter
+from app.security import create_access_token, hash_password
 from tests.conftest import PASSWORD, PEPPER
 from tests.test_p_engine import ENC, FLAGS, FakeModel, turn
 
@@ -27,7 +28,7 @@ class Ctx:
 @pytest.fixture()
 def g(client, db, monkeypatch):
     seed_proteus_levels(db, FLAGS, pepper=PEPPER, encryption_secret=ENC)
-    S.CODE_ATTEMPTS.reset(); S.CODE_ATTEMPTS_IP.reset(); play.KEY_ATTEMPTS.reset()
+    S.CODE_FAILS_IP.reset(); play.KEY_ATTEMPTS.reset()
     monkeypatch.setattr(play, "CHAT_GAP", SlidingWindowLimiter(1000, 1))
     vault.clear()
     ctx = Ctx()
@@ -42,32 +43,47 @@ def g(client, db, monkeypatch):
 
 
 def user(g, email, name="User", admin=False):
-    g.client.post("/api/auth/register", json={"email": email, "display_name": name, "password": PASSWORD})
+    """An organizer (real login) or, without admin, a signed-in player who is not in any team yet."""
     if admin:
-        p = g.db.scalar(select(Participant).where(Participant.email == email))
-        p.role = "admin"
+        g.db.add(Participant(email=email, display_name=name, password_hash=hash_password(PASSWORD), role="admin"))
         g.db.commit()
-    r = g.client.post("/api/auth/login", json={"email": email, "password": PASSWORD})
+        r = g.client.post("/api/auth/login", json={"email": email, "password": PASSWORD})
+        return {"Authorization": f"Bearer {r.json()['data']['access_token']}"}
+    p = Participant(email=email, display_name=name, password_hash="!", role="player")
+    g.db.add(p)
+    g.db.commit()
+    return {"Authorization": f"Bearer {create_access_token(p.id)}"}
+
+
+def enter(g, code, name):
+    r = g.client.post("/api/play/enter", json={"code": code, "name": name})
+    assert r.status_code == 200, r.text
     return {"Authorization": f"Bearer {r.json()['data']['access_token']}"}
 
 
-def allow(g, email):
-    p = g.db.scalar(select(Participant).where(Participant.email == email))
-    g.db.add(PSuspicion(participant_id=p.id, score=0.0, signals=[], allowlisted=True))
+def member(g, session, name):
+    return next(p for _, p in S.list_members(g.db, session.id) if p.display_name == name)
+
+
+def allow(g, session, name):
+    g.db.add(PSuspicion(participant_id=member(g, session, name).id, score=0.0, signals=[], allowlisted=True))
     g.db.commit()
 
 
+def new_team(g, prefix="T"):
+    [s] = S.bulk_create(g.db, count=1, prefix=prefix)
+    return s
+
+
 def team(g, owner_email="o@example.com", mate_email=None):
-    """Organizer-made session joined by an owner (and optionally a teammate); returns headers and the code."""
-    o = user(g, owner_email, "Owner")
-    [s] = S.bulk_create(g.db, count=1, prefix="T" + owner_email[:1])
+    """An organizer-made team entered by "Owner" (and optionally "Mate"); returns headers and the code."""
+    s = new_team(g, "T" + owner_email[:1])
     code = S.display_code(s.code)
-    assert g.client.post("/api/play/session/join", headers=o, json={"code": code}).status_code == 200
-    allow(g, owner_email)
+    o = enter(g, code, "Owner")
+    allow(g, s, "Owner")
     if mate_email:
-        m = user(g, mate_email, "Mate")
-        assert g.client.post("/api/play/session/join", headers=m, json={"code": code}).status_code == 200
-        allow(g, mate_email)
+        m = enter(g, code, "Mate")
+        allow(g, s, "Mate")
         return o, m, code
     return o, code
 
@@ -85,14 +101,6 @@ def test_start_is_public_and_states_the_limit(g):
     assert d["providers"] == ["tokenrouter", "groq"]
 
 
-def test_self_service_creation_is_off_unless_enabled(g):
-    h = user(g, "a@example.com")
-    assert g.client.post("/api/play/session", headers=h, json={"name": "Alpha"}).status_code == 403
-    g.settings = g.settings.model_copy(update={"self_service_sessions": True})
-    r = g.client.post("/api/play/session", headers=h, json={"name": "Alpha"})
-    assert r.status_code == 201 and len(r.json()["data"]["code"]) == 9 and r.json()["data"]["role"] == "owner"
-
-
 def test_endpoints_need_authentication_and_a_session(g):
     for method, path in [("get", "/api/play/session"), ("post", "/api/play/chat"), ("post", "/api/play/hint"), ("get", "/api/play/messages")]:
         assert getattr(g.client, method)(path).status_code == 401, path
@@ -100,34 +108,74 @@ def test_endpoints_need_authentication_and_a_session(g):
     assert g.client.get("/api/play/session", headers=h).status_code == 404
 
 
-def test_teammates_share_one_session_and_only_the_owner_sees_the_code(g):
+def test_players_have_no_account_routes(g):
+    for path in ("/api/play/session/join", "/api/play/session/code/rotate", "/api/auth/register"):
+        assert g.client.post(path, json={"code": "AAAA-BBBB"}).status_code in (404, 405), path
+    h = user(g, "a@example.com")
+    assert g.client.post("/api/play/session", headers=h, json={"name": "Alpha"}).status_code in (404, 405)  # no self-service teams
+
+
+def test_entering_with_a_code_and_a_name_opens_the_shared_session(g):
     o, m, code = team(g, mate_email="m@example.com")
     so = g.client.get("/api/play/session", headers=o).json()["data"]
     sm = g.client.get("/api/play/session", headers=m).json()["data"]
-    assert so["code"] == code and sm["code"] is None and so["name"] == sm["name"]
-    assert {x["name"] for x in so["members"]} == {"Owner", "Mate"}
+    assert "code" not in so and "code" not in sm  # players never see the code
+    assert so["name"] == sm["name"] and {x["name"] for x in so["members"]} == {"Owner", "Mate"}
     chat(g, o, "How was it split?", FakeModel(turn("Shuffled.", topics=["split"])))
     assert g.client.get("/api/play/session", headers=m).json()["data"]["messages_left"] == 29
     msgs = g.client.get("/api/play/messages", headers=m).json()["data"]
     assert [x["sender"] for x in msgs] == ["Owner", "Yani"]
 
 
-def test_wrong_codes_look_identical_and_lock_out(g):
-    h = user(g, "w@example.com")
-    codes = [g.client.post("/api/play/session/join", headers=h, json={"code": "ZZZZ-ZZZZ"}) for _ in range(6)]
-    assert [c.status_code for c in codes] == [404] * 5 + [429]
-    assert len({c.json()["error"] for c in codes[:5]}) == 1
+def test_entering_again_with_the_same_name_returns_to_the_same_teammate(g):
+    s = new_team(g)
+    a = enter(g, S.display_code(s.code), "Ada")
+    b = enter(g, S.display_code(s.code).lower(), "ada")
+    assert g.client.get("/api/play/session", headers=a).json()["data"]["members"] == g.client.get("/api/play/session", headers=b).json()["data"]["members"]
+    assert len(S.list_members(g.db, s.id)) == 1
 
 
-def test_code_rotation_and_member_removal_are_owner_only(g):
-    o, m, code = team(g, mate_email="m@example.com")
-    assert g.client.post("/api/play/session/code/rotate", headers=m).status_code == 403
-    new = g.client.post("/api/play/session/code/rotate", headers=o).json()["data"]["code"]
-    assert new != code
-    mid = next(x["id"] for x in g.client.get("/api/play/session", headers=o).json()["data"]["members"] if x["name"] == "Mate")
-    assert g.client.delete(f"/api/play/session/members/{mid}", headers=m).status_code == 403
-    assert g.client.delete(f"/api/play/session/members/{mid}", headers=o).status_code == 200
-    assert g.client.get("/api/play/session", headers=m).status_code == 404
+def test_wrong_codes_look_identical_and_lock_out_without_blocking_good_entries(g):
+    codes = [g.client.post("/api/play/enter", json={"code": "ZZZZ-ZZZZ", "name": "Eve"}) for _ in range(11)]
+    assert [c.status_code for c in codes] == [404] * 10 + [429]
+    assert len({c.json()["error"] for c in codes[:10]}) == 1
+    s = new_team(g)
+    assert g.client.post("/api/play/enter", json={"code": S.display_code(s.code), "name": "Eve"}).status_code == 429  # same address stays locked
+
+
+def test_enter_validates_the_name_and_rejects_extra_fields(g):
+    s = new_team(g)
+    code = S.display_code(s.code)
+    assert g.client.post("/api/play/enter", json={"code": code, "name": "x"}).status_code == 422
+    assert g.client.post("/api/play/enter", json={"code": code, "name": "Ada", "role": "admin"}).status_code == 422
+
+
+def test_a_full_team_turns_new_names_away(g):
+    g.settings = g.settings.model_copy(update={"max_members": 2})
+    s = new_team(g)
+    code = S.display_code(s.code)
+    enter(g, code, "A1"); enter(g, code, "B2")
+    assert g.client.post("/api/play/enter", json={"code": code, "name": "C3"}).status_code == 409
+    enter(g, code, "A1")
+
+
+def test_the_organizer_creates_teams_rotates_codes_and_removes_members(g):
+    admin = user(g, "adm@example.com", admin=True)
+    made = g.client.post("/api/play-admin/sessions", headers=admin, json={"name": "Falcons"})
+    assert made.status_code == 201
+    team_data = made.json()["data"]
+    assert g.client.post("/api/play-admin/sessions", headers=admin, json={"name": "Falcons"}).status_code == 409
+    ada = enter(g, team_data["code"], "Ada")
+    sid = team_data["id"]
+    members = g.client.get(f"/api/play-admin/sessions/{sid}/members", headers=admin).json()["data"]
+    assert [x["name"] for x in members] == ["Ada"]
+    new = g.client.post(f"/api/play-admin/sessions/{sid}/rotate-code", headers=admin).json()["data"]["code"]
+    assert new != team_data["code"]
+    assert g.client.post("/api/play/enter", json={"code": team_data["code"], "name": "Bob"}).status_code == 404
+    assert g.client.delete(f"/api/play-admin/sessions/{sid}/members/{members[0]['id']}", headers=admin).status_code == 200
+    assert g.client.get("/api/play/session", headers=ada).status_code == 404
+    player = user(g, "pl@example.com")
+    assert g.client.post("/api/play-admin/sessions", headers=player, json={"name": "Nope"}).status_code == 403
 
 
 def test_chat_issues_flags_only_after_earlier_evidence_and_never_stores_them(g):
@@ -175,9 +223,8 @@ def test_attack_attempts_return_a_deflection_and_cost_nothing(g):
 
 
 def test_hold_gate_blocks_until_a_real_two_second_hold(g):
-    h = user(g, "h@example.com")
-    [s] = S.bulk_create(g.db, count=1)
-    g.client.post("/api/play/session/join", headers=h, json={"code": S.display_code(s.code)})
+    s = new_team(g)
+    h = enter(g, S.display_code(s.code), "Hana")
     assert chat(g, h).status_code == 428
     nonce = g.client.get("/api/play/hold", headers=h).json()["data"]["nonce"]
     early = g.client.post("/api/play/hold", headers=h, json={"nonce": nonce, "hold_ms": 2100, "trusted": True})
@@ -190,7 +237,7 @@ def test_hold_gate_blocks_until_a_real_two_second_hold(g):
     assert g.client.post("/api/play/hold", headers=h, json={"nonce": nonce2, "hold_ms": 2100, "trusted": True}).json()["data"]["ok"] is True
     assert chat(g, h).status_code == 200
     # a hold belongs to its participant
-    other = user(g, "z@example.com")
+    other = enter(g, S.display_code(s.code), "Zed")
     nonce3 = g.client.get("/api/play/hold", headers=h).json()["data"]["nonce"]
     g.db.get(PHold, nonce3).issued_at = utcnow() - timedelta(seconds=3)
     g.db.commit()
@@ -198,10 +245,9 @@ def test_hold_gate_blocks_until_a_real_two_second_hold(g):
 
 
 def test_agent_canary_and_scripted_clients_raise_suspicion_and_force_a_hold(g):
-    h = user(g, "c@example.com")
-    [s] = S.bulk_create(g.db, count=1)
-    g.client.post("/api/play/session/join", headers=h, json={"code": S.display_code(s.code)})
-    p = g.db.scalar(select(Participant).where(Participant.email == "c@example.com"))
+    s = new_team(g)
+    h = enter(g, S.display_code(s.code), "Cleo")
+    p = member(g, s, "Cleo")
     row = PSuspicion(participant_id=p.id, score=0.0, signals=[], last_hold_at=utcnow())
     g.db.add(row)
     g.db.commit()
@@ -214,10 +260,9 @@ def test_agent_canary_and_scripted_clients_raise_suspicion_and_force_a_hold(g):
 
 
 def test_slow_mode_and_the_flags_of_a_suspect_stay_untouched(g):
-    h = user(g, "s@example.com")
-    [s] = S.bulk_create(g.db, count=1)
-    g.client.post("/api/play/session/join", headers=h, json={"code": S.display_code(s.code)})
-    p = g.db.scalar(select(Participant).where(Participant.email == "s@example.com"))
+    s = new_team(g)
+    h = enter(g, S.display_code(s.code), "Sam")
+    p = member(g, s, "Sam")
     g.db.add(PSuspicion(participant_id=p.id, score=80.0, signals=[], last_hold_at=utcnow(), messages_since_hold=0, updated_at=utcnow()))
     g.db.commit()
     assert human.assess(g.db, p.id).slow and human.hold_required(g.db, p.id)  # score 80: challenge and slow mode
@@ -285,7 +330,7 @@ def test_admin_endpoints_are_admin_only_and_never_show_key_values(g):
     assert made.status_code == 201 and len(made.json()["data"]) == 3
     assert g.client.post(f"/api/play-admin/sessions/{sid}/reset", headers=admin).status_code == 200
     assert g.client.get("/api/play/session", headers=o).json()["data"]["messages_left"] == 30
-    pid = g.db.scalar(select(Participant.id).where(Participant.email == "o@example.com"))
+    pid = g.db.scalar(select(Participant.id).where(Participant.display_name == "Owner"))
     assert g.client.post(f"/api/play-admin/suspicion/{pid}/allowlist", headers=admin).status_code == 200
 
 

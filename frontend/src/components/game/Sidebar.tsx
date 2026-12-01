@@ -61,32 +61,14 @@ export function Sidebar({ state }: { state: PlayState }) {
         </ul>
       </Panel>
 
-      <Panel id="team" title={state.name} aside={<Tag tone={state.role === "owner" ? "cyan" : "muted"}>{state.role}</Tag>}>
+      <Panel id="team" title={state.name} aside={<Tag>{state.members.length} on the team</Tag>}>
         <ul className="divide-y divide-line">
           {state.members.map((m) => (
             <li key={m.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-              <span>{m.name} {m.role === "owner" ? <Tag tone="cyan">owner</Tag> : null}</span>
-              {state.role === "owner" && m.role !== "owner" ? (
-                <Button variant="danger" className="!px-2 !py-1" onClick={() => window.confirm(`Remove ${m.name}?`) && team.remove.mutate(m.id)}>Remove</Button>
-              ) : null}
+              <span>{m.name}</span>
             </li>
           ))}
         </ul>
-        {state.role === "owner" && state.code ? (
-          <div className="space-y-2 border-t border-line p-3">
-            <p className="font-mono text-xs text-muted">Share this code with your teammates</p>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 border border-line-strong px-3 py-1.5 font-mono text-lg">{state.code}</code>
-              <Button variant="ghost" className="!px-2.5" onClick={() => void copy(state.code ?? "", (v) => setCopied(v ? "code" : null))}>{copied === "code" ? "Copied" : "Copy"}</Button>
-            </div>
-            <Button variant="ghost" className="!py-1.5" onClick={() => window.confirm("Rotate the code? The old code stops working.") && team.rotate.mutate()}>Rotate code</Button>
-          </div>
-        ) : null}
-        {state.role === "member" ? (
-          <div className="border-t border-line p-3">
-            <Button variant="ghost" className="!py-1.5" onClick={() => window.confirm("Leave this session?") && team.leave.mutate()}>Leave session</Button>
-          </div>
-        ) : null}
         {state.key_mode === "team_memory" ? (
           <div className="space-y-2 border-t border-line p-3">
             <p className="text-xs text-muted">Keys (server memory only)</p>

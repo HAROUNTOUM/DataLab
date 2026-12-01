@@ -11,7 +11,9 @@ backend/   FastAPI + SQLAlchemy + PostgreSQL; content in backend/app/data/proteu
 ```
 
 ## How it works
-- One shared session per team, with a session code; 30 messages in total for the whole team; no restart.
+- No player accounts. Organizers sign in at `/admin` (the only password login), create teams there, and each team gets a
+  session code. A team types the code and a display name on the home page to enter; the same code and name later
+  return to the same teammate. One shared session per team, 30 messages in total, no restart.
 - Six findings, any order. A flag needs the evidence to have been revealed in an earlier message and a real quote from
   the player. Hints cost 10 then 20 points. Score = 100 per flag minus hints.
 - Security: input sanitizer + multilingual attack pre-filter (code), output guard (flags, canary, prompt fragments, locked
@@ -37,15 +39,16 @@ uv sync --python 3.12
 cd ../frontend && npm install && npm run dev         # http://localhost:3000 (add -- --port 3002 if busy)
 ```
 
-Make an organizer and create the sessions (codes are shown once on the admin page, and in the overview):
+Make the organizer account (the only login), then create the teams on `/admin` and hand each team its code:
 
 ```bash
-cd backend && .venv/bin/python -m scripts.make_admin you@example.com     # after registering that email in the app
-# then open /admin, "Create sessions" (for example 13), and hand each team its code
+cd backend && ADMIN_PASSWORD='a-long-passphrase' .venv/bin/python -m scripts.make_admin you@example.com
+# open /admin, sign in, "Create a team" (or "Create many teams at once"), and give each team its code
 ```
+On a hosted deploy set `ADMIN_EMAIL` and `ADMIN_PASSWORD` as environment variables; `start.sh` creates the account at boot.
 
 Settings (`backend/.env`): `KEY_MODE=dev_shared|team_memory`, `MESSAGE_LIMIT=30`, `MAX_MEMBERS=6`,
-`SELF_SERVICE_SESSIONS=false`, `YANI_GRUFFNESS=low|medium|high`, `BOARD_PUBLIC=true`.
+`YANI_GRUFFNESS=low|medium|high`, `BOARD_PUBLIC=true`.
 For the event use `KEY_MODE=team_memory`; for testing, `dev_shared` uses the keys from `.env` for every session.
 
 ## Tests and tools

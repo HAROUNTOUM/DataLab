@@ -17,7 +17,7 @@ export const keys = {
 
 export const useStart = () => useQuery({ queryKey: keys.start, queryFn: () => api.get<StartInfo>("/api/play/start"), staleTime: Infinity });
 
-/** `null` means the participant has not joined a session yet (the API answers 404). */
+/** `null` means this sign-in is not in a team (the API answers 404): for example an organizer removed them. */
 export const useSessionState = (enabled: boolean) =>
   useQuery({
     queryKey: keys.state,
@@ -61,23 +61,10 @@ export function useHint() {
   return useMutation({ mutationFn: () => api.post<HintOut>("/api/play/hint"), onSuccess: () => void refresh() });
 }
 
-export function useJoin() {
-  const refresh = useRefreshGame();
-  return useMutation({ mutationFn: (code: string) => api.post<PlayState>("/api/play/session/join", { code }), onSuccess: () => void refresh() });
-}
-
-export function useCreateSession() {
-  const refresh = useRefreshGame();
-  return useMutation({ mutationFn: (name: string) => api.post<PlayState>("/api/play/session", { name }), onSuccess: () => void refresh() });
-}
-
 export function useTeamActions() {
   const refresh = useRefreshGame();
   const done = () => void refresh();
   return {
-    rotate: useMutation({ mutationFn: () => api.post<PlayState>("/api/play/session/code/rotate"), onSuccess: done }),
-    remove: useMutation({ mutationFn: (id: string) => api.del<PlayState>(`/api/play/session/members/${id}`), onSuccess: done }),
-    leave: useMutation({ mutationFn: () => api.post<{ left: boolean }>("/api/play/session/leave"), onSuccess: done }),
     connect: useMutation({
       mutationFn: (v: { provider: string; api_key: string }) => api.post<KeyOut>("/api/play/keys", v),
       onSuccess: done,
@@ -101,10 +88,16 @@ export const useIncidents = (enabled: boolean) =>
 export const useSuspects = (enabled: boolean) =>
   useQuery({ queryKey: [...keys.admin, "suspects"], enabled, refetchInterval: 8000, retry: false, queryFn: () => api.get<Suspect[]>("/api/play-admin/suspicion") });
 
+export const useTeamMembers = (session: string | null) =>
+  useQuery({ queryKey: [...keys.admin, "members", session], enabled: session !== null, queryFn: () => api.get<{ id: string; name: string }[]>(`/api/play-admin/sessions/${session}/members`) });
+
 export function useAdminActions() {
   const qc = useQueryClient();
   const done = () => void qc.invalidateQueries({ queryKey: keys.admin });
   return {
+    create: useMutation({ mutationFn: (name: string) => api.post<{ id: string; name: string; code: string }>("/api/play-admin/sessions", { name }), onSuccess: done }),
+    rotate: useMutation({ mutationFn: (id: string) => api.post<{ code: string }>(`/api/play-admin/sessions/${id}/rotate-code`), onSuccess: done }),
+    removeMember: useMutation({ mutationFn: (v: { session: string; member: string }) => api.del(`/api/play-admin/sessions/${v.session}/members/${v.member}`), onSuccess: done }),
     bulk: useMutation({ mutationFn: (v: { count: number; prefix: string }) => api.post<{ name: string; code: string }[]>("/api/play-admin/sessions/bulk", v), onSuccess: done }),
     purge: useMutation({ mutationFn: (id: string) => api.post(`/api/play-admin/sessions/${id}/purge-keys`), onSuccess: done }),
     clear: useMutation({ mutationFn: (id: string) => api.post(`/api/play-admin/sessions/${id}/clear-cooldown`), onSuccess: done }),

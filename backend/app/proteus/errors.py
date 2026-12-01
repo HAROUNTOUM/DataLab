@@ -10,19 +10,11 @@ class CodeLocked(PError):
     pass
 
 
-class AlreadyInSession(PError):
-    pass
-
-
 class SessionFull(PError):
     pass
 
 
 class NotInSession(PError):
-    pass
-
-
-class NotOwner(PError):
     pass
 
 
