@@ -1,5 +1,7 @@
 """Provider chain over the in-memory vault: TokenRouter first, Groq as fallback, free models only."""
 
+import hashlib
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -56,6 +58,8 @@ class AllProvidersFailed(Exception):
     def __init__(self, attempts: list[ProviderAttempt]) -> None:
         super().__init__("all providers failed")  # category list only, never provider text
         self.attempts = tuple(attempts)
+
+log = logging.getLogger("proteus.providers")
 
 
 def classify_status(status: int) -> str:
@@ -178,6 +182,9 @@ def call_with_fallback(
                 latency = int((clock() - t0) * 1000)
                 if r.status_code != 200:
                     category = classify_status(r.status_code)
+                    raw = key.get_secret_value()
+                    log.warning("provider %s answered %s (%s); key length=%d fingerprint=%s; body=%.160s", provider, r.status_code,
+                                category, len(raw), hashlib.sha256(raw.encode()).hexdigest()[:6], r.text.replace(raw, "[key]"))
                     attempts.append(ProviderAttempt(provider=provider, category=category, latency_ms=latency))
                     vault.mark_failure(session_id, provider, category)
                     break
