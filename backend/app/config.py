@@ -43,6 +43,15 @@ class Settings(BaseSettings):
         default=None, validation_alias=AliasChoices("TOKENROUTER_API_KEY", "dev_llm_api_key")
     )
 
+    @field_validator("database_url")
+    @classmethod
+    def _psycopg_driver(cls, value: str) -> str:
+        """Hosts hand out `postgres://` or `postgresql://`; SQLAlchemy needs the psycopg 3 driver named."""
+        for prefix in ("postgres://", "postgresql://"):
+            if value.startswith(prefix):
+                return "postgresql+psycopg://" + value[len(prefix):]
+        return value
+
     @field_validator("dev_llm_api_key")
     @classmethod
     def _blank_dev_key_means_unset(cls, value: SecretStr | None) -> SecretStr | None:
