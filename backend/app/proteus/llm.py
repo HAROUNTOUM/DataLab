@@ -73,16 +73,21 @@ def _headers(settings: Settings) -> dict[str, str]:
 
 def _url(settings: Settings) -> str:
     path = settings.llm_chat_path if settings.llm_chat_path.startswith("/") else "/" + settings.llm_chat_path
+    if settings.llm_base_url.endswith(path):  # the full endpoint was pasted as the base URL: use it as it is
+        return settings.llm_base_url
     return f"{settings.llm_base_url}{path}"
 
 
-def _chat(client: httpx.Client, settings: Settings, messages: list[dict]) -> httpx.Response:
+def _chat(client: httpx.Client, settings: Settings, messages: list[dict], *, json_mode: bool | None = None) -> httpx.Response:
     body = {"model": settings.llm_model, "messages": messages, "max_tokens": settings.llm_max_tokens,
             "temperature": settings.llm_temperature}
-    if settings.llm_json_mode:
+    if settings.llm_extra_body.strip():
+        body.update(json.loads(settings.llm_extra_body))
+    use_json = settings.llm_json_mode if json_mode is None else json_mode
+    if use_json:
         body["response_format"] = {"type": "json_object"}
     r = client.post(_url(settings), headers=_headers(settings), json=body)
-    if r.status_code == 400 and settings.llm_json_mode:  # a server without json mode: ask again without it
+    if r.status_code == 400 and use_json:  # a server without json mode: ask again without it
         body.pop("response_format")
         r = client.post(_url(settings), headers=_headers(settings), json=body)
     return r
@@ -113,7 +118,8 @@ def call_model(
                 break
             t0 = clock()
             try:
-                r = _chat(client, settings, convo)
+                # Some servers' JSON mode produces broken output; the repair retry asks again without it.
+                r = _chat(client, settings, convo, json_mode=settings.llm_json_mode and not repair)
             except httpx.TimeoutException:
                 attempts.append(ProviderAttempt(provider=PROVIDER_NAME, category="timeout", latency_ms=int((clock() - t0) * 1000)))
                 break

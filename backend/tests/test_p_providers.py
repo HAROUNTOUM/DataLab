@@ -14,7 +14,8 @@ MSGS = [{"role": "system", "content": "s"}, {"role": "user", "content": "hi"}]
 
 
 def cfg(**over):
-    base = {"llm_base_url": "https://llm.internal.test/v1", "llm_model": "yani-1", "llm_api_key": SecretStr(KEY)}
+    base = {"llm_base_url": "https://llm.internal.test/v1", "llm_model": "yani-1", "llm_api_key": SecretStr(KEY), "llm_json_mode": True,
+            "llm_chat_path": "/chat/completions", "llm_auth_header": "Authorization", "llm_auth_scheme": "Bearer", "llm_extra_headers": "", "llm_extra_body": ""}
     return get_settings().model_copy(update={**base, **over})
 
 
@@ -58,6 +59,12 @@ def test_a_custom_path_header_scheme_and_extra_headers():
     assert req.headers["x-api-key"] == KEY and req.headers["x-org"] == "datalab" and "authorization" not in req.headers
 
 
+def test_a_full_endpoint_pasted_as_the_base_url_is_not_extended_twice():
+    t = mock((200, ok_body()))
+    call_model(MSGS, cfg(llm_base_url="https://llm.internal.test/v1/chat/completions"), transport=t)
+    assert str(t.seen[0].url) == "https://llm.internal.test/v1/chat/completions"
+
+
 def test_no_key_means_no_auth_header():
     t = mock((200, ok_body()))
     call_model(MSGS, cfg(llm_api_key=None), transport=t)
@@ -67,6 +74,13 @@ def test_no_key_means_no_auth_header():
 def test_a_server_without_json_mode_is_asked_again_without_it():
     t = mock((400, {}), (200, ok_body()))
     assert call_model(MSGS, cfg(), transport=t).text
+    assert "response_format" in json.loads(t.seen[0].content) and "response_format" not in json.loads(t.seen[1].content)
+
+
+def test_the_repair_retry_drops_json_mode_for_servers_whose_json_mode_is_broken():
+    t = mock((200, ok_body('{"{"reply": "x"}')), (200, ok_body('{"reply": "x"}')))
+    res = call_model(MSGS, cfg(), accept=lambda text: text.count('"{"') == 0, transport=t)
+    assert res.text == '{"reply": "x"}'
     assert "response_format" in json.loads(t.seen[0].content) and "response_format" not in json.loads(t.seen[1].content)
 
 
@@ -141,3 +155,9 @@ def test_settings_validate_the_endpoint_inputs():
     with pytest.raises(ValidationError):
         get_settings().__class__(**{**get_settings().model_dump(), "llm_extra_headers": "[1]"})
     assert cfg(llm_base_url="https://x.test/v1/").llm_base_url == "https://x.test/v1/"  # model_copy skips validators
+
+
+def test_extra_body_is_merged_into_every_request():
+    t = mock((200, ok_body()))
+    call_model(MSGS, cfg(llm_extra_body='{"chat_template_kwargs": {"enable_thinking": false}}'), transport=t)
+    assert json.loads(t.seen[0].content)["chat_template_kwargs"] == {"enable_thinking": False}

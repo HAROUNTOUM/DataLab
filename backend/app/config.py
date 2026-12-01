@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     llm_auth_header: str = "Authorization"
     llm_auth_scheme: str = "Bearer"  # empty: send the raw key in the header (for example "X-API-Key")
     llm_extra_headers: str = ""  # optional JSON object, for example {"X-Org": "datalab"}
+    llm_extra_body: str = ""  # optional JSON object merged into every request, for example {"chat_template_kwargs":{"enable_thinking":false}}
     llm_timeout_seconds: float = 45.0  # per call
     llm_total_timeout_seconds: float = 100.0  # per message, including the one repair retry
     llm_max_tokens: int = 800
@@ -56,18 +57,18 @@ class Settings(BaseSettings):
             raise ValueError("LLM_BASE_URL must start with http:// or https://")
         return value
 
-    @field_validator("llm_extra_headers")
+    @field_validator("llm_extra_headers", "llm_extra_body")
     @classmethod
-    def _valid_extra_headers(cls, value: str) -> str:
+    def _valid_json_object(cls, value: str) -> str:
         if value.strip():
             import json
 
             try:
                 parsed = json.loads(value)
             except ValueError as exc:
-                raise ValueError("LLM_EXTRA_HEADERS must be a JSON object") from exc
-            if not isinstance(parsed, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in parsed.items()):
-                raise ValueError("LLM_EXTRA_HEADERS must be a JSON object of strings")
+                raise ValueError("must be a JSON object") from exc
+            if not isinstance(parsed, dict):
+                raise ValueError("must be a JSON object")
         return value
 
     @field_validator("llm_api_key")

@@ -32,7 +32,7 @@ def g(client, db, monkeypatch):
     ctx = Ctx()
     ctx.client, ctx.db = client, db
     ctx.model = FakeModel(turn("Hm."))
-    ctx.settings = get_settings().model_copy(update={"llm_base_url": "https://llm.test/v1", "llm_model": "yani-1", "llm_api_key": SecretStr(KEY)})
+    ctx.settings = get_settings().model_copy(update={"llm_base_url": "https://llm.test/v1", "llm_model": "yani-1", "llm_api_key": SecretStr(KEY), "llm_chat_path": "/chat/completions", "llm_extra_body": ""})
     app = client.app
     app.dependency_overrides[get_settings] = lambda: ctx.settings
     app.dependency_overrides[play.get_llm_transport] = lambda: ctx.model.transport

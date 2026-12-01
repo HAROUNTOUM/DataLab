@@ -44,7 +44,7 @@ def env(db, make_participant):
     S.CODE_FAILS_IP.reset()
     session = S.create_session(db, name="Alpha")
     _, owner = S.enter_by_code(db, session.code, "Player One", ip="1.1.1.1", max_members=6)
-    settings = get_settings().model_copy(update={"llm_base_url": "https://llm.test/v1", "llm_model": "test-model"})
+    settings = get_settings().model_copy(update={"llm_base_url": "https://llm.test/v1", "llm_model": "test-model", "llm_chat_path": "/chat/completions", "llm_extra_body": ""})
     return type("Env", (), {"db": db, "owner": owner, "session": session, "settings": settings})
 
 

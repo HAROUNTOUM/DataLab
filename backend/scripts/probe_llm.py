@@ -9,7 +9,7 @@ import time
 
 from app.config import get_settings
 from app.proteus import content
-from app.proteus.llm import AllProvidersFailed, call_model, check_model
+from app.proteus.llm import AllProvidersFailed, _url, call_model, check_model
 from app.proteus.schemas import Gruffness
 from app.proteus.turn import build_messages, parse_turn
 
@@ -19,7 +19,7 @@ def main() -> int:
     if not settings.llm_configured:
         print("Not configured: set LLM_BASE_URL and LLM_MODEL in backend/.env (see .env.example).")
         return 1
-    print(f"endpoint {settings.llm_base_url}{settings.llm_chat_path}  model {settings.llm_model}  key {'set' if settings.llm_api_key else 'none'}")
+    print(f"endpoint {_url(settings)}  model {settings.llm_model}  key {'set' if settings.llm_api_key else 'none'}")
     ping = check_model(settings)
     print(f"ping: ok={ping.ok} category={ping.category} latency={ping.latency_ms} ms")
     if not ping.ok:
