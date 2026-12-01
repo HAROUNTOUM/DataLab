@@ -657,3 +657,15 @@ path, auth header and scheme, extra headers, timeouts, max tokens, temperature, 
 `backend/.env.example`. One repair retry stays. Organizers see the host and model on `/admin` and can test the model
 (`GET /api/play-admin/model`, `POST /api/play-admin/model/test`); the key is never returned. With no endpoint
 configured Yani answers "unavailable" and no message is spent.
+
+
+## D43. Yani guides the player through two moves (ASK, then REASON)
+The prompt now states the two moves and how to keep a player from being lost without solving anything for them:
+a lost or vague question gets the map of steps (the greeting lists them too, and the STATE line carries `todo`, the
+steps not asked yet); after giving a step's facts Yani may add one pointer on where to look; at `respect=0` he is
+plainer (which step to revisit, what to compare); a bare term guess is told that naming is not explaining and never
+confirmed or denied. To make it harder to pass by luck, a finding needs three parts in the player's own words:
+evidence (a fact or number he gave), cause (the mechanism) and consequence. A missing part is named (evidence, cause
+or consequence), never its content. `topics` now lists only the steps whose facts were given, so showing the map does
+not reveal topics. The prompt grew by about 300 tokens (budget 1,600). Checked against the internal model with
+scripted scenarios (lost, guess, ask, partial, full, stuck); a bare term guess no longer raises respect.

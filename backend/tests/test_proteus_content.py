@@ -126,3 +126,18 @@ def test_protected_prompt_leaves_out_the_notes_but_keeps_the_rules():
 
 def note_free(text: str) -> bool:
     return not any(n.facts in text for n in content.load_notes())
+
+
+def test_the_prompt_guides_lost_players_and_demands_evidence_cause_and_consequence():
+    prompt = content.assemble_yani_prompt(Gruffness.medium, canary="KX-1")
+    for needle in ("show the map", "STATE todo", "respect=0", "EVIDENCE", "CAUSE", "CONSEQUENCE", "never its content"):
+        assert needle in prompt, needle
+    assert "never say a finding number" in prompt
+
+
+def test_the_greeting_shows_the_map_without_naming_a_weakness_or_a_fix():
+    greeting = content.load_greeting().lower()
+    for step in ("goal", "data", "features", "split", "results", "model"):
+        assert step in greeting
+    for secret in ("leakage", "overfitting", "imbalance", "cluster", "group split"):
+        assert secret not in greeting

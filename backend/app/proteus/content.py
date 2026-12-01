@@ -18,7 +18,7 @@ from app.proteus.schemas import (
 )
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data" / "proteus"
-PROMPT_TOKEN_BUDGET = 1300  # plan 5.12: about 1,200, with a little headroom
+PROMPT_TOKEN_BUDGET = 1600  # guidance for lost players (D43) added about 300 tokens to the 1,200 of plan 5.12
 
 
 def _text(name: str) -> str:

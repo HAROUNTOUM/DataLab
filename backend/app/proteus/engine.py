@@ -32,6 +32,7 @@ _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
 _SIMILARITY = re.compile(r"similar|resembl|relat|identical|duplicate|overlap|homolog|same family|ressembl|شبه|تشابه|متشابه", re.I)
 SOFT_GUARD_REASONS = ("locked", "term")
+STEP_ORDER = (Topic.problem, Topic.data, Topic.features, Topic.split, Topic.results, Topic.model)  # the map shown to a lost player
 
 
 @dataclass
@@ -109,7 +110,9 @@ def process_message(
         revealed_before = {Topic(t) for t in (session.revealed or [])}
         solved = set(S.solved_levels(db, session.id))
         history = _history(db, session.id)
-        state = f"STATE: respect={session.respect}; revealed={sorted(t.value for t in revealed_before)}; solved={sorted(solved)}"
+        todo = [t.value for t in STEP_ORDER if t not in revealed_before]
+        state = (f"STATE: respect={session.respect}; revealed={sorted(t.value for t in revealed_before)}; "
+                 f"todo={todo}; solved={sorted(solved)}")
         flag_hashes = {h for h in db.scalars(select(PLevel.flag_hash))}
         protected = content.assemble_protected_prompt(gruffness, canary=CANARY)
         all_attempts: list = []
