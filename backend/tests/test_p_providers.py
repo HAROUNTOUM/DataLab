@@ -182,3 +182,19 @@ def test_dev_shared_mode_fills_the_vault_from_env_keys_and_team_mode_does_not():
     v2 = KeyVault()
     ensure_dev_keys(v2, "s", dev.model_copy(update={"key_mode": "team_memory"}))
     assert v2.providers("s") == []
+
+
+def test_the_configured_order_decides_which_provider_is_tried_first():
+    from app.proteus.providers import call_with_fallback
+
+    seen: list[str] = []
+
+    def handler(request):
+        seen.append("groq" if "groq" in str(request.url) else "tokenrouter")
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}], "usage": {}})
+
+    v = KeyVault()
+    v.set("s1", "tokenrouter", SecretStr(TR_KEY), "deepseek/deepseek-v4.1-flash-1017-free")
+    v.set("s1", "groq", SecretStr(GQ_KEY), "llama-3.3-70b-versatile")
+    res = call_with_fallback(v, "s1", [{"role": "user", "content": "hi"}], transport=httpx.MockTransport(handler), order=("groq", "tokenrouter"))
+    assert res.provider_used == "groq" and seen == ["groq"]

@@ -127,7 +127,7 @@ def process_message(
                                       clean.text)
             try:
                 result = call_with_fallback(vault, session.id, messages, accept=lambda t: parse_turn(t) is not None,
-                                            transport=transport)
+                                            transport=transport, order=tuple(settings.provider_order.split(",")))
             except AllProvidersFailed as exc:
                 for a in [*all_attempts, *exc.attempts]:
                     db.add(PAttempt(session_id=session.id, provider=a.provider, category=a.category, latency_ms=a.latency_ms))

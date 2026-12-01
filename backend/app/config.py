@@ -37,10 +37,19 @@ class Settings(BaseSettings):
     yani_gruffness: str = "medium"
     board_public: bool = True
     groq_api_key: SecretStr | None = None  # dev_shared mode only
+    provider_order: str = "tokenrouter,groq"  # first is tried first; for example "groq,tokenrouter" makes Groq primary
     # Developer-only fallback key, used when env == "dev" and a team has no key. Never in prod.
     dev_llm_api_key: SecretStr | None = Field(
         default=None, validation_alias=AliasChoices("TOKENROUTER_API_KEY", "dev_llm_api_key")
     )
+
+    @field_validator("provider_order")
+    @classmethod
+    def _known_providers(cls, value: str) -> str:
+        names = [n.strip() for n in value.split(",") if n.strip()]
+        if not names or any(n not in ("tokenrouter", "groq") for n in names):
+            raise ValueError("PROVIDER_ORDER must list tokenrouter and/or groq, comma separated")
+        return ",".join(names)
 
     @field_validator("database_url")
     @classmethod

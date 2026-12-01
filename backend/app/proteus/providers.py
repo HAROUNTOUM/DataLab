@@ -153,11 +153,12 @@ def call_with_fallback(
     accept: Callable[[str], bool] = lambda text: True,
     transport: httpx.BaseTransport | None = None,
     clock=time.monotonic,
+    order: tuple[str, ...] = ORDER,
 ) -> FallbackResult:
     attempts: list[ProviderAttempt] = []
     started = clock()
     with _client(transport) as client:
-        for provider in ORDER:
+        for provider in order:
             if clock() - started > TOTAL_CAP_SECONDS:
                 break
             if not vault.usable(session_id, provider):
