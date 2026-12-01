@@ -89,7 +89,7 @@ class KeyVault:
             entry.last_error = category
             if category in {"invalid_key", "quota_exceeded"}:
                 entry.status, entry.until = "dead", float("inf")
-            elif category in {"rate_limited", "provider_error", "timeout"}:
+            elif category in {"rate_limited", "provider_error"}:  # a timeout does not cool the key: with one provider that would turn one slow answer into a minute of "unavailable"
                 entry.status, entry.until = "cooling", self._clock() + (60 if category == "rate_limited" else 30)
 
     def mark_ok(self, session_id: str, provider: str) -> None:

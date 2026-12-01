@@ -13,8 +13,8 @@ from app.config import Settings
 from app.proteus.vault import KeyVault
 
 ORDER = ("tokenrouter", "groq")
-PER_ATTEMPT_TIMEOUT = 30.0
-TOTAL_CAP_SECONDS = 75.0
+PER_ATTEMPT_TIMEOUT = 45.0
+TOTAL_CAP_SECONDS = 100.0
 JSON_REPAIR_HINT = "Your last answer was not valid. Return ONLY the JSON object described in the system prompt."
 
 
