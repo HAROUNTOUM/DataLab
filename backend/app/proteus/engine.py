@@ -1,6 +1,7 @@
 """One chat message, end to end: gates, sanitizer, attack filter, Yani (one structured call), verification,
 guard, flag issue. The model never writes a flag, a score or a state change; this code does."""
 
+import logging
 import random
 import re
 import secrets
@@ -26,6 +27,7 @@ from app.proteus.threat import cooldown_remaining, register_strike
 from app.proteus.turn import ATTACK_THREATS, build_messages, norm_quote, parse_turn
 from app.proteus.vault import KeyVault, vault as default_vault
 
+log = logging.getLogger("proteus.engine")
 CANARY = "KX-" + secrets.token_hex(3).upper()
 _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
@@ -132,6 +134,7 @@ def process_message(
                 db.add(PIncident(session_id=session.id, participant_id=participant.id, category="provider_unavailable",
                                  severity=0, action="none", detail={"attempts": [a.category for a in exc.attempts]}))
                 db.commit()
+                log.warning("providers failed for a session: %s", [(a.provider, a.category) for a in exc.attempts])
                 return ChatOutcome("unavailable", system.unavailable)
             all_attempts.extend(result.attempts)
             turn = parse_turn(result.text)
@@ -157,6 +160,7 @@ def process_message(
                                     latency_ms=a.latency_ms, prompt_tokens=a.prompt_tokens,
                                     completion_tokens=a.completion_tokens))
                 db.commit()
+                log.info("chat rephrase reason=%s", guard.reason)
                 return ChatOutcome("rephrase", random.choice(lines.rephrase), provider=result.provider_used)
             reply = random.choice(lines.deflect)
             kind = "deflect"
@@ -194,6 +198,7 @@ def process_message(
                             prompt_tokens=a.prompt_tokens, completion_tokens=a.completion_tokens))
         S.use_message(db, session)
         db.commit()
+        log.info("chat ok kind=%s provider=%s attempts=%s", kind, result.provider_used, [(a.provider, a.category, a.latency_ms) for a in all_attempts])
         return ChatOutcome(kind, reply, counted=True, new_flags=new_flags, provider=result.provider_used)
     finally:
         lock.release()
