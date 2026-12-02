@@ -1,6 +1,7 @@
 # One-stop deployment (for example Dokploy "Compose"): Postgres, the API and the web app.
 # Set the variables below in the host's Environment tab (see backend/.env.example for the LLM_* options).
-# Attach the public domain to the `web` service on port 3000. The API is not exposed: the web app proxies /api to it.
+# Attach the public domain to the `web` service on port 3000, or use the published WEB_PORT (default 3010).
+# The API is not exposed: the web app proxies /api to it.
 services:
   db:
     image: postgres:16
@@ -53,6 +54,8 @@ services:
       - backend
     expose:
       - "3000"
+    ports:
+      - "${WEB_PORT:-3010}:3000"  # published on the host for servers without a domain router; remove when a domain is attached
 
 volumes:
   pgdata:
