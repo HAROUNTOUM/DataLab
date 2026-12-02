@@ -1,0 +1,47 @@
+# Backend only (for example Dokploy "Compose" with Vercel serving the website): Postgres and the API.
+# Same variables as docker-compose.deploy.yml. Attach the public domain to the `backend` service on port 8000,
+# then set BACKEND_URL in Vercel to that address (https://your-domain) and redeploy the website.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: proteus
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      POSTGRES_DB: proteus
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U proteus"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENV: prod
+      DATABASE_URL: postgresql://proteus:${DB_PASSWORD}@db:5432/proteus
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      FLAG_PEPPER: ${FLAG_PEPPER:?set FLAG_PEPPER}
+      KEY_ENCRYPTION_SECRET: ${KEY_ENCRYPTION_SECRET:?set KEY_ENCRYPTION_SECRET}
+      PROTEUS_FLAGS_JSON: ${PROTEUS_FLAGS_JSON:?set PROTEUS_FLAGS_JSON}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_EXTRA_BODY: ${LLM_EXTRA_BODY:-}
+      LLM_JSON_MODE: ${LLM_JSON_MODE:-true}
+      MESSAGE_LIMIT: ${MESSAGE_LIMIT:-30}
+      MAX_MEMBERS: ${MAX_MEMBERS:-6}
+      BOARD_PUBLIC: ${BOARD_PUBLIC:-true}
+    expose:
+      - "8000"
+
+volumes:
+  pgdata:
