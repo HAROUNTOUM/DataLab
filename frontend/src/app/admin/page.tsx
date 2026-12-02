@@ -8,6 +8,15 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
 import { Panel, Tag } from "@/components/ui/Panel";
 
+const MODEL_HINTS: Record<string, string> = {
+  connect_timeout: "The server never connected to the model host within 10 s. Likely a firewall or IP allowlist: allow this server's outbound IP.",
+  unreachable: "The model host refused or could not be found. Check LLM_BASE_URL.",
+  timeout: "The host answered but the model was too slow. Raise LLM_TIMEOUT_SECONDS or switch off thinking (LLM_EXTRA_BODY).",
+  invalid_key: "The host rejected the key. Check LLM_API_KEY and the header settings.",
+  bad_request: "The host rejected the request. Check LLM_BASE_URL, LLM_CHAT_PATH and LLM_MODEL.",
+  not_configured: "Set LLM_BASE_URL and LLM_MODEL.",
+};
+
 /** Organizers' page: sessions and codes, key health (never key values), incidents, AI-suspicion review. */
 export default function AdminPage() {
   const { state: auth, logout } = useAuth();
@@ -62,6 +71,7 @@ export default function AdminPage() {
           {actions.testModel.data ? (
             <Tag tone={actions.testModel.data.ok ? "green" : "red"}>{actions.testModel.data.ok ? `ok · ${actions.testModel.data.latency_ms} ms` : actions.testModel.data.category}</Tag>
           ) : null}
+          {actions.testModel.data && !actions.testModel.data.ok ? <span className="text-muted">{MODEL_HINTS[actions.testModel.data.category] ?? ""}</span> : null}
           {actions.testModel.isError ? <span role="alert" className="text-red">{actions.testModel.error.message}</span> : null}
         </div>
       </Panel>

@@ -115,7 +115,15 @@ def test_timeouts_and_network_errors_are_categorised():
 
     with pytest.raises(AllProvidersFailed) as exc:
         call_model(MSGS, cfg(), transport=httpx.MockTransport(boom))
-    assert exc.value.attempts[0].category == "timeout"
+    assert exc.value.attempts[0].category == "connect_timeout"  # the host never answered the connection
+
+    def slow(request):
+        raise httpx.ReadTimeout("thinking")
+
+    with pytest.raises(AllProvidersFailed) as exc:
+        call_model(MSGS, cfg(), transport=httpx.MockTransport(slow))
+    assert exc.value.attempts[0].category == "timeout"  # the host answered but the model was too slow
+    assert check_model(cfg(), transport=httpx.MockTransport(boom)).category == "connect_timeout"
 
     def down(request):
         raise httpx.ConnectError("down")

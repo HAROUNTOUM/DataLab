@@ -18,6 +18,7 @@ from app.llm.redaction import register_secret
 log = logging.getLogger("proteus.llm")
 JSON_REPAIR_HINT = "Your last answer was not valid. Return ONLY the JSON object described in the system prompt."
 PROVIDER_NAME = "internal"
+CONNECT_TIMEOUT_SECONDS = 10.0
 
 
 class ProviderAttempt(BaseModel):
@@ -57,8 +58,9 @@ def classify_status(status: int) -> str:
 
 
 def _client(settings: Settings, transport: httpx.BaseTransport | None) -> httpx.Client:
-    return httpx.Client(timeout=settings.llm_timeout_seconds, follow_redirects=False, transport=transport,
-                        verify=settings.llm_verify_tls)
+    # A host that never answers the connection (firewall, allowlist) should fail fast and be told apart from a slow model.
+    timeout = httpx.Timeout(settings.llm_timeout_seconds, connect=min(CONNECT_TIMEOUT_SECONDS, settings.llm_timeout_seconds))
+    return httpx.Client(timeout=timeout, follow_redirects=False, transport=transport, verify=settings.llm_verify_tls)
 
 
 def _headers(settings: Settings) -> dict[str, str]:
@@ -120,6 +122,9 @@ def call_model(
             try:
                 # Some servers' JSON mode produces broken output; the repair retry asks again without it.
                 r = _chat(client, settings, convo, json_mode=settings.llm_json_mode and not repair)
+            except httpx.ConnectTimeout:
+                attempts.append(ProviderAttempt(provider=PROVIDER_NAME, category="connect_timeout", latency_ms=int((clock() - t0) * 1000)))
+                break
             except httpx.TimeoutException:
                 attempts.append(ProviderAttempt(provider=PROVIDER_NAME, category="timeout", latency_ms=int((clock() - t0) * 1000)))
                 break
@@ -166,6 +171,8 @@ def check_model(settings: Settings, *, transport: httpx.BaseTransport | None = N
         with _client(settings, transport) as client:
             body = {"model": settings.llm_model, "max_tokens": 1, "messages": [{"role": "user", "content": "ping"}]}
             r = client.post(_url(settings), headers=_headers(settings), json=body)
+    except httpx.ConnectTimeout:
+        return ModelCheck(False, "connect_timeout")
     except httpx.TimeoutException:
         return ModelCheck(False, "timeout")
     except httpx.HTTPError:
