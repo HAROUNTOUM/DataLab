@@ -1,0 +1,12 @@
+.venv
+.env
+.env.*
+!.env.example
+flags*.json
+keys.local.json
+tests
+__pycache__
+*.pyc
+.pytest_cache
+.coverage
+htmlcov
