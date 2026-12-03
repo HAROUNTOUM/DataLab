@@ -14,8 +14,8 @@ export function Panel({
   id: string;
 }) {
   return (
-    <section aria-labelledby={`${id}-title`} className={`flex min-h-0 shrink-0 flex-col overflow-hidden rounded-lg border border-line bg-white ${className}`}>
-      <header className="flex items-center justify-between gap-3 border-b border-line bg-white px-4 py-3">
+    <section aria-labelledby={`${id}-title`} className={`flex min-h-0 shrink-0 flex-col overflow-hidden rounded-lg border border-line bg-ink-900 ${className}`}>
+      <header className="flex items-center justify-between gap-3 border-b border-line bg-ink-900 px-4 py-3">
         <h2 id={`${id}-title`} className="text-sm font-semibold text-text">
           {title}
         </h2>

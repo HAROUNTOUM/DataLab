@@ -28,7 +28,7 @@ export function AdminLogin() {
 
   return (
     <main id="main" className="mx-auto w-full max-w-sm px-5 py-16">
-      <section aria-labelledby="admin-login" className="rounded-lg border border-line bg-white p-6">
+      <section aria-labelledby="admin-login" className="rounded-lg border border-line bg-ink-900 p-6">
         <h1 id="admin-login" className="mb-1 text-lg font-semibold">Organizer sign in</h1>
         <p className="mb-5 text-sm text-muted">Teams do not sign in here. They enter their session code on the home page.</p>
         <form onSubmit={onSubmit} className="space-y-4">

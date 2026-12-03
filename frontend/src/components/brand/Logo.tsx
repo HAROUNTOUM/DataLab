@@ -14,12 +14,15 @@ export function LogoMark({ className = "size-8" }: { className?: string }) {
   );
 }
 
-export function Logo({ onDark = false }: { onDark?: boolean }) {
+/** The mark on its dark chip (so it reads on white and on dark), then the DataLab name in the page's text colour. */
+export function Logo() {
   return (
     <span className="inline-flex items-center gap-2.5">
-      <LogoMark className="h-8 w-auto text-brand" />
-      <span className={`text-lg leading-none tracking-tight ${onDark ? "text-white" : "text-text"}`}>
-        <span className="font-semibold">Data</span><span className="font-medium tracking-[0.04em] text-brand">Lab</span>
+      <span className="grid size-8 place-items-center rounded-lg bg-logo-bg">
+        <LogoMark className="h-5 w-auto text-logo-fg" />
+      </span>
+      <span className="text-lg leading-none tracking-tight text-text">
+        <span className="font-semibold">Data</span><span className="font-medium tracking-[0.03em]">Lab</span>
       </span>
     </span>
   );

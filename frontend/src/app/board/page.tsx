@@ -25,7 +25,7 @@ export default function BoardPage() {
       {board.isError ? (
         <p role="alert" className="border-l-2 border-l-red bg-red/[0.07] p-4 text-sm">{board.error.message}. If this board is for organizers only, sign in on the /admin page first.</p>
       ) : null}
-      <div className="overflow-x-auto rounded-lg border border-line bg-white">
+      <div className="overflow-x-auto rounded-lg border border-line bg-ink-900">
         <table className="w-full text-left">
           <caption className="sr-only">Team ranking</caption>
           <thead className="bg-ink-850 text-xs font-medium text-muted">

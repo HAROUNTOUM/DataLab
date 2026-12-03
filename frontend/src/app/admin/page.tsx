@@ -208,7 +208,7 @@ function MembersRow({ session, onRemove }: { session: string; onRemove: (member:
         {(members.data ?? []).length === 0 ? <span className="text-xs text-muted">Nobody has entered yet.</span> : (
           <ul className="flex flex-wrap gap-2">
             {(members.data ?? []).map((m) => (
-              <li key={m.id} className="flex items-center gap-2 rounded-full border border-line bg-white px-3 py-1 text-sm">
+              <li key={m.id} className="flex items-center gap-2 rounded-full border border-line bg-ink-900 px-3 py-1 text-sm">
                 {m.name}
                 <button type="button" aria-label={`Remove ${m.name}`} className="text-red hover:underline" onClick={() => window.confirm(`Remove ${m.name} from the team?`) && onRemove(m.id)}>Remove</button>
               </li>

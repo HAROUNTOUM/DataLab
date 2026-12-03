@@ -40,8 +40,8 @@ export function Timer({ state }: { state: PlayState }) {
   return (
     <div className="flex items-center gap-2.5" role="timer" aria-label={`${label}: ${started ? formatElapsed(shown) : "not started"}`}>
       <span className="hidden text-xs text-muted sm:inline">{label}</span>
-      <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-sm tabular-nums ${running ? "border-brand/60 bg-navy text-brand" : "border-line bg-ink-800 text-muted"}`}>
-        <span className={`size-1.5 rounded-full ${running ? "animate-pulse-dot bg-brand" : "bg-line-strong"}`} aria-hidden />
+      <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-sm tabular-nums ${running ? "border-cyan/50 bg-cyan/10 text-cyan" : "border-line bg-ink-800 text-muted"}`}>
+        <span className={`size-1.5 rounded-full ${running ? "animate-pulse-dot bg-cyan" : "bg-line-strong"}`} aria-hidden />
         {started ? formatElapsed(shown) : "00:00"}
       </span>
     </div>

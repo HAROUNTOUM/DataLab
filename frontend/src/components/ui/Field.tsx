@@ -1,7 +1,7 @@
 import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
 
 const base =
-  "w-full rounded-md border border-line-strong bg-white px-3 py-2 text-sm text-text placeholder:text-muted/70 focus:border-cyan focus:outline-none";
+  "w-full rounded-md border border-line-strong bg-ink-900 px-3 py-2 text-sm text-text placeholder:text-muted/70 focus:border-cyan focus:outline-none";
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (

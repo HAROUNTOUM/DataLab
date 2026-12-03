@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef } from "react";
 import { Tag } from "@/components/ui/Panel";
-import { AI_WATERMARK, AiNotice } from "@/components/game/AiNotice";
+import { AiNotice } from "@/components/game/AiNotice";
 import type { ChatKind, FoundFlag, Msg } from "@/lib/types";
 
 export type Notice = { id: number; kind: ChatKind | "error"; text: string };
@@ -28,8 +28,7 @@ export function Transcript({ greeting, messages, notices, reveals, pending }: {
   return (
     <ol
       role="log" aria-live="polite" aria-label="Conversation with Yani"
-      className="scroll-thin relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4"
-      style={{ backgroundImage: AI_WATERMARK }}
+      className="ai-mark scroll-thin relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4"
     >
       <li aria-hidden className="contents"><AiNotice id="top" /></li>
       <li className="flex">
