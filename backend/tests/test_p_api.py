@@ -10,7 +10,7 @@ from app.api import play
 from app.config import get_settings
 from app.models import Participant, utcnow
 from app.proteus import human, sessions as S
-from app.proteus.models import PHold, PSuspicion
+from app.proteus.models import PHold, PMessage, PSuspicion
 from app.proteus.seed import seed_proteus_levels
 from app.services.rate_limit import SlidingWindowLimiter
 from app.security import create_access_token, hash_password
@@ -321,3 +321,81 @@ def test_a_session_only_sees_its_own_state(g):
     chat(g, a, "How was it split?", FakeModel(turn("Shuffled.", topics=["split"])))
     assert g.client.get("/api/play/session", headers=b).json()["data"]["messages_left"] == 30
     assert g.client.get("/api/play/messages", headers=b).json()["data"] == []
+
+
+def test_an_outside_dashboard_reads_the_ranking_with_an_api_key_and_nothing_else(g):
+    from app.api import external
+
+    external.KEY_LIMITER.reset(); external.BAD_KEY_LIMITER.reset()
+    admin = user(g, "adm@example.com", admin=True)
+    o, _ = team(g)
+    assert g.client.get("/api/external/leaderboard").status_code == 401
+    assert g.client.get("/api/external/leaderboard", headers={"X-API-Key": "plk_nope"}).status_code == 401
+    made = g.client.post("/api/play-admin/api-keys", headers=admin, json={"name": "aggregator"})
+    assert made.status_code == 201
+    key = made.json()["data"]["key"]
+    assert key.startswith("plk_") and made.json()["data"]["prefix"] == key[:8]
+    listed = g.client.get("/api/play-admin/api-keys", headers=admin)
+    assert key not in listed.text and listed.json()["data"][0]["name"] == "aggregator"  # only the prefix is kept
+    for headers in ({"X-API-Key": key}, {"Authorization": f"Bearer {key}"}):
+        r = g.client.get("/api/external/leaderboard", headers=headers)
+        assert r.status_code == 200 and r.json()["competition"] == "PROTEUS"
+        e = r.json()["entries"][0]
+        assert set(e) == {"rank", "teamId", "teamName", "submissionDate", "score", "flags", "flagsTotal", "messagesUsed", "status"}
+    kaggle = g.client.get("/api/external/leaderboard?format=kaggle", headers={"X-API-Key": key}).json()
+    assert isinstance(kaggle, list) and set(kaggle[0]) == {"rank", "teamId", "teamName", "submissionDate", "score"}
+    assert all(isinstance(v, str) for k, v in kaggle[0].items() if k != "rank")
+    assert g.client.get("/api/external/leaderboard?format=xml", headers={"X-API-Key": key}).status_code == 422
+    assert g.client.get("/api/play-admin/api-keys", headers=o).status_code == 403
+    assert g.client.delete(f"/api/play-admin/api-keys/{made.json()['data']['id']}", headers=admin).status_code == 200
+    assert g.client.get("/api/external/leaderboard", headers={"X-API-Key": key}).status_code == 401  # revoked at once
+
+
+def test_the_organizer_can_delete_a_team_with_everything_it_owns(g):
+    admin = user(g, "adm@example.com", admin=True)
+    o, m, code = team(g, mate_email="m@example.com")
+    chat(g, o, "How was it split?", FakeModel(turn("Shuffled.", topics=["split"])))
+    sid = g.client.get("/api/play-admin/overview", headers=admin).json()["data"][0]["id"]
+    assert g.client.delete(f"/api/play-admin/sessions/{sid}", headers=o).status_code == 403
+    assert g.client.delete(f"/api/play-admin/sessions/{sid}", headers=admin).status_code == 200
+    assert g.client.get("/api/play-admin/overview", headers=admin).json()["data"] == []
+    assert g.client.get("/api/play/session", headers=o).status_code in (401, 404)  # the players are gone too
+    assert g.client.post("/api/play/enter", json={"code": code, "name": "Late"}).status_code == 404
+    assert g.client.delete(f"/api/play-admin/sessions/{sid}", headers=admin).status_code == 404
+    names = {p.display_name for p in g.db.scalars(select(Participant))}
+    assert "Owner" not in names and "Mate" not in names
+
+
+def test_a_team_has_room_for_three_by_default(g):
+    from app.config import Settings
+
+    assert get_settings().max_members == 3 or Settings.model_fields["max_members"].default == 3
+
+
+def test_the_team_clock_runs_from_the_first_message_and_stops_when_the_team_closes(g):
+    o, _ = team(g)
+    st = g.client.get("/api/play/session", headers=o).json()["data"]
+    assert st["timer_started"] is False and st["elapsed_seconds"] == 0 and st["timer_running"] is False
+    chat(g, o, "How was it split?", FakeModel(turn("Shuffled.", topics=["split"])))
+    st = g.client.get("/api/play/session", headers=o).json()["data"]
+    assert st["timer_started"] is True and st["timer_running"] is True and 0 <= st["elapsed_seconds"] < 30
+    sess = g.db.scalars(select(S.PSession)).one()
+    first = g.db.scalar(select(PMessage.created_at).where(PMessage.role == "user"))
+    sess.status, sess.closed_at = "closed", first + timedelta(minutes=12)
+    g.db.commit()
+    st = g.client.get("/api/play/session", headers=o).json()["data"]
+    assert st["timer_running"] is False and st["elapsed_seconds"] == 720
+
+
+def test_paste_copy_and_tab_switching_raise_suspicion_but_never_block(g):
+    s = new_team(g)
+    h = enter(g, S.display_code(s.code), "Dee")
+    allow_row = PSuspicion(participant_id=member(g, s, "Dee").id, score=0.0, signals=[], last_hold_at=utcnow())
+    g.db.add(allow_row)
+    g.db.commit()
+    r = chat(g, h, "How was it split?", FakeModel(turn("Shuffled.", topics=["split"])),
+             telemetry={"pastes": 2, "copies": 1, "blurs": 6, "keystrokes": 30, "chars": 30, "trusted_events": 50, "pointer_moves": 20})
+    assert r.status_code == 200
+    g.db.expire_all()
+    names = {x["name"] for x in g.db.get(PSuspicion, member(g, s, "Dee").id).signals}
+    assert {"paste_attempt", "copy_attempt", "tab_switching"} <= names

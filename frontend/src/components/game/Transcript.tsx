@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { Tag } from "@/components/ui/Panel";
+import { AI_WATERMARK, AiNotice } from "@/components/game/AiNotice";
 import type { ChatKind, FoundFlag, Msg } from "@/lib/types";
 
 export type Notice = { id: number; kind: ChatKind | "error"; text: string };
@@ -25,12 +26,19 @@ export function Transcript({ greeting, messages, notices, reveals, pending }: {
   }, [messages.length, notices.length, reveals.length, pending]);
 
   return (
-    <ol role="log" aria-live="polite" aria-label="Conversation with Yani" className="scroll-thin flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
+    <ol
+      role="log" aria-live="polite" aria-label="Conversation with Yani"
+      className="scroll-thin relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4"
+      style={{ backgroundImage: AI_WATERMARK }}
+    >
+      <li aria-hidden className="contents"><AiNotice id="top" /></li>
       <li className="flex">
         <Yani text={greeting} />
       </li>
-      {messages.map((m) =>
-        m.role === "user" ? (
+      {messages.map((m, i) => (
+        <Fragment key={m.id}>
+          {i > 0 && i % 3 === 0 ? <li aria-hidden className="contents"><AiNotice id={`m${i}`} /></li> : null}
+          {m.role === "user" ? (
           <li key={m.id} className="animate-rise flex flex-col items-end gap-1">
             <span className="text-xs text-muted">{m.sender}</span>
             <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-lg border border-line bg-ink-800 px-3.5 py-2.5 text-sm leading-relaxed">{m.content}</p>
@@ -45,8 +53,9 @@ export function Transcript({ greeting, messages, notices, reveals, pending }: {
           <li key={m.id} className="animate-rise flex">
             <Yani text={m.content} />
           </li>
-        ),
-      )}
+        )}
+        </Fragment>
+      ))}
       {pending ? (
         <>
           <li className="flex justify-end">
@@ -68,6 +77,7 @@ export function Transcript({ greeting, messages, notices, reveals, pending }: {
           {n.text}
         </li>
       ))}
+      <li aria-hidden className="contents"><AiNotice id="bottom" /></li>
       <li ref={end} aria-hidden className="h-px" />
     </ol>
   );

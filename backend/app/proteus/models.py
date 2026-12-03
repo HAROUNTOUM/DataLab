@@ -132,3 +132,17 @@ class PHold(Base):
     participant_id: Mapped[str] = mapped_column(ForeignKey("participants.id"), index=True)
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     used: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class PApiKey(Base):
+    """A key for an outside dashboard that reads the ranking. Only a hash is stored; the key is shown once."""
+
+    __tablename__ = "p_api_keys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60))
+    prefix: Mapped[str] = mapped_column(String(12))  # first characters, to recognise a key in the list
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

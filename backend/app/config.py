@@ -28,7 +28,7 @@ class Settings(BaseSettings):
 
     # PROTEUS game (see docs/PROTEUS_PLAN.md)
     message_limit: int = 30
-    max_members: int = 6
+    max_members: int = 3  # players per team
     yani_gruffness: str = "medium"
     board_public: bool = True
 

@@ -7,6 +7,8 @@ import { Panel } from "@/components/ui/Panel";
 import { Composer } from "@/components/game/Composer";
 import { HoldDialog } from "@/components/game/HoldDialog";
 import { Sidebar } from "@/components/game/Sidebar";
+import { Timer } from "@/components/game/Timer";
+import { useExamGuards } from "@/lib/guards";
 import { Transcript, type Notice } from "@/components/game/Transcript";
 import type { FoundFlag, PlayState, StartInfo, Telemetry } from "@/lib/types";
 
@@ -20,6 +22,7 @@ export function Play({ state, start }: { state: PlayState; start?: StartInfo }) 
   const [pending, setPending] = useState<string | null>(null);
   const [nonce, setNonce] = useState<string | null>(null);
   const seq = useRef(0);
+  useExamGuards(true);
 
   const notice = (kind: Notice["kind"], text: string) => setNotices((n) => [...n.slice(-4), { id: ++seq.current, kind, text }]);
   const openHold = async () => {
@@ -54,8 +57,8 @@ export function Play({ state, start }: { state: PlayState; start?: StartInfo }) 
   });
 
   return (
-    <div className="mx-auto grid h-full w-full max-w-[1400px] gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-4 lg:p-4">
-      <Panel id="chat" title="Channel · Yani" className="min-h-[70dvh] lg:min-h-0">
+    <div className="no-copy mx-auto grid h-full w-full max-w-[1400px] gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-4 lg:p-4">
+      <Panel id="chat" title="Channel · Yani" aside={<Timer state={state} />} className="min-h-[70dvh] lg:min-h-0">
         <Transcript greeting={start?.greeting ?? ""} messages={messages.data ?? []} notices={notices} reveals={reveals} pending={pending} />
         <Composer state={state} busy={chat.isPending} hintBusy={hint.isPending} onSend={send} onHint={askHint} onVerify={() => void openHold()} />
       </Panel>

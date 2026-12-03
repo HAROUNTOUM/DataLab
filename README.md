@@ -51,6 +51,10 @@ On a hosted deploy set `ADMIN_EMAIL` and `ADMIN_PASSWORD` as environment variabl
 Settings (`backend/.env`, all documented in `backend/.env.example`): `MESSAGE_LIMIT=30`, `MAX_MEMBERS=6`,
 `YANI_GRUFFNESS=low|medium|high`, `BOARD_PUBLIC=true`.
 
+## Outside dashboards
+A read-only ranking for dashboards such as the kaggle-leaderboard-aggregator is behind API keys created on `/admin`:
+see [docs/AGGREGATOR.md](docs/AGGREGATOR.md).
+
 ## Tests and tools
 ```bash
 cd backend && .venv/bin/pytest --cov=app                     # includes a 57-string attack corpus against a compromised model

@@ -8,9 +8,11 @@ from app.api.deps import get_db, require_admin
 from app.api.play import get_llm_transport
 from app.config import Settings, get_settings
 from app.models import AuditEvent, Participant
-from app.proteus import human, sessions as S
+from app.proteus import apikeys, human, sessions as S
 from app.proteus.errors import NameTaken, NotInSession
-from app.proteus.models import PAttempt, PHint, PIncident, PMember, PMessage, PSession, PSolved, PSuspicion
+from app.proteus.models import (
+    PApiKey, PAttempt, PHint, PHold, PIncident, PMember, PMessage, PSession, PSolved, PSuspicion,
+)
 from app.proteus.llm import check_model
 from app.schemas import ApiResponse, StrictModel
 from pydantic import Field
@@ -19,6 +21,10 @@ router = APIRouter(prefix="/api/play-admin", tags=["play-admin"])
 
 
 class TeamIn(StrictModel):
+    name: str = Field(min_length=2, max_length=60)
+
+
+class ApiKeyIn(StrictModel):
     name: str = Field(min_length=2, max_length=60)
 
 
@@ -156,3 +162,52 @@ def allowlist(participant_id: str, admin: Participant = Depends(require_admin), 
     db.add(AuditEvent(participant_id=admin.id, event_type="p_admin_allowlist", event_data={"target": participant_id}))
     db.commit()
     return ApiResponse(success=True, data={"allowlisted": True})
+
+
+@router.post("/api-keys", status_code=201)
+def create_api_key(body: ApiKeyIn, admin: Participant = Depends(require_admin), db: Session = Depends(get_db)):
+    """For an outside dashboard that reads the ranking. The key is in this answer only: store it now."""
+    row, raw = apikeys.create_key(db, body.name)
+    db.add(AuditEvent(participant_id=admin.id, event_type="p_admin_api_key_created", event_data={"id": row.id, "name": row.name}))
+    db.commit()
+    return ApiResponse(success=True, data={"id": row.id, "name": row.name, "prefix": row.prefix, "key": raw})
+
+
+@router.get("/api-keys")
+def list_api_keys(_: Participant = Depends(require_admin), db: Session = Depends(get_db)):
+    rows = db.scalars(select(PApiKey).order_by(PApiKey.id.desc())).all()
+    return ApiResponse(success=True, data=[{
+        "id": k.id, "name": k.name, "prefix": k.prefix, "created_at": k.created_at.isoformat(),
+        "last_used_at": k.last_used_at.isoformat() if k.last_used_at else None, "revoked": k.revoked_at is not None,
+    } for k in rows])
+
+
+@router.delete("/api-keys/{key_id}")
+def revoke_api_key(key_id: int, admin: Participant = Depends(require_admin), db: Session = Depends(get_db)):
+    if not apikeys.revoke_key(db, key_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Key not found")
+    db.add(AuditEvent(participant_id=admin.id, event_type="p_admin_api_key_revoked", event_data={"id": key_id}))
+    db.commit()
+    return ApiResponse(success=True, data={"revoked": True})
+
+
+@router.delete("/sessions/{session_id}")
+def delete_team(session_id: str, admin: Participant = Depends(require_admin), db: Session = Depends(get_db)):
+    """Remove a team and everything it owns: messages, flags, hints, incidents and its players (no accounts remain)."""
+    session = _get(db, session_id)
+    member_ids = [m.participant_id for m in db.scalars(select(PMember).where(PMember.session_id == session.id))]
+    for model in (PMessage, PSolved, PHint, PAttempt, PIncident):
+        db.execute(delete(model).where(model.session_id == session.id))
+    if member_ids:
+        db.execute(delete(PSuspicion).where(PSuspicion.participant_id.in_(member_ids)))
+        db.execute(delete(PHold).where(PHold.participant_id.in_(member_ids)))
+        db.execute(delete(AuditEvent).where(AuditEvent.participant_id.in_(member_ids)))
+    db.execute(delete(PMember).where(PMember.session_id == session.id))
+    session.owner_id = None
+    db.flush()
+    db.delete(session)
+    if member_ids:
+        db.execute(delete(Participant).where(Participant.id.in_(member_ids), Participant.role == "player"))
+    db.add(AuditEvent(participant_id=admin.id, event_type="p_admin_team_deleted", event_data={"name": session.name}))
+    db.commit()
+    return ApiResponse(success=True, data={"deleted": True})

@@ -13,6 +13,9 @@ export type PlayState = {
   score: number;
   cooldown_seconds: number;
   hold_required: boolean;
+  timer_started: boolean;
+  timer_running: boolean;
+  elapsed_seconds: number;
 };
 export type StartInfo = {
   story: string;
@@ -57,12 +60,16 @@ export type AdminRow = {
   strikes: number;
   cooldown_until: string | null;
 };
+export type ApiKeyRow = { id: number; name: string; prefix: string; created_at: string; last_used_at: string | null; revoked: boolean };
+export type NewApiKey = { id: number; name: string; prefix: string; key: string };
 export type Incident = { id: number; session_id: string; category: string; severity: number; action: string; detail: Record<string, unknown>; created_at: string };
 export type Suspect = { participant_id: string; name: string; score: number; signals: { name: string; weight: number }[]; allowlisted: boolean; challenge: boolean };
 export type Telemetry = {
   keystrokes: number;
   chars: number;
   pastes: number;
+  copies: number;
+  blurs: number;
   typing_ms: number;
   webdriver: boolean;
   trusted_events: number;

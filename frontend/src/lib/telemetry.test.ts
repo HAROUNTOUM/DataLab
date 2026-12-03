@@ -5,7 +5,7 @@ describe("buildTelemetry", () => {
   it("reports counts only and computes the typing time", () => {
     const c = { ...emptyCounters(), keystrokes: 12, pastes: 1, trusted: 14, pointerMoves: 30, firstKeyAt: 1000, lastKeyAt: 6000 };
     expect(buildTelemetry(c, 40, false)).toEqual({
-      keystrokes: 12, chars: 40, pastes: 1, typing_ms: 5000, webdriver: false, trusted_events: 14, pointer_moves: 30,
+      keystrokes: 12, chars: 40, pastes: 1, copies: 0, blurs: 0, typing_ms: 5000, webdriver: false, trusted_events: 14, pointer_moves: 30,
     });
   });
   it("clamps everything to the server's bounds", () => {
@@ -16,6 +16,10 @@ describe("buildTelemetry", () => {
     expect(t.typing_ms).toBe(3_600_000);
     expect(t.pointer_moves).toBe(1_000_000);
     expect(t.webdriver).toBe(true);
+  });
+  it("carries the copy, paste and tab-switch counts", () => {
+    const t = buildTelemetry({ ...emptyCounters(), pastes: 2, copies: 3, blurs: 9 }, 10, false);
+    expect([t.pastes, t.copies, t.blurs]).toEqual([2, 3, 9]);
   });
   it("is all zero for an untouched composer", () => {
     expect(buildTelemetry(emptyCounters(), 0, false).typing_ms).toBe(0);

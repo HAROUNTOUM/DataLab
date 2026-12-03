@@ -2,8 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/auth";
-import { useAdminActions, useAdminOverview, useIncidents, useModelStatus, useSuspects, useTeamMembers } from "@/lib/play";
+import { useAdminActions, useAdminOverview, useApiKeys, useIncidents, useModelStatus, useSuspects, useTeamMembers } from "@/lib/play";
 import { AdminLogin } from "@/components/game/AdminLogin";
+import { TopBar } from "@/components/game/TopBar";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
 import { Panel, Tag } from "@/components/ui/Panel";
@@ -25,6 +26,8 @@ export default function AdminPage() {
   const incidents = useIncidents(authed);
   const suspects = useSuspects(authed);
   const model = useModelStatus(authed);
+  const apiKeys = useApiKeys(authed);
+  const [keyName, setKeyName] = useState("");
   const actions = useAdminActions();
   const [teamName, setTeamName] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -46,17 +49,20 @@ export default function AdminPage() {
     e.preventDefault();
     if (teamName.trim().length >= 2) actions.create.mutate(teamName.trim(), { onSuccess: () => setTeamName("") });
   };
+  const onKey = (e: FormEvent) => {
+    e.preventDefault();
+    if (keyName.trim().length >= 2) actions.createKey.mutate(keyName.trim(), { onSuccess: () => setKeyName("") });
+  };
   const onBulk = (e: FormEvent) => {
     e.preventDefault();
     actions.bulk.mutate({ count: Number(count), prefix });
   };
 
   return (
+    <>
+    <TopBar leaveLabel="Sign out" />
     <main id="main" className="mx-auto grid w-full max-w-[1400px] gap-4 p-4">
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl">PROTEUS <span className="text-muted">· organizers</span></h1>
-        <Button variant="ghost" onClick={logout}>Sign out</Button>
-      </header>
+      <h1 className="text-2xl font-semibold">Organizers</h1>
 
       <Panel id="model" title="Model">
         <div className="flex flex-wrap items-center gap-3 p-4 text-sm">
@@ -74,6 +80,31 @@ export default function AdminPage() {
           {actions.testModel.data && !actions.testModel.data.ok ? <span className="text-muted">{MODEL_HINTS[actions.testModel.data.category] ?? ""}</span> : null}
           {actions.testModel.isError ? <span role="alert" className="text-red">{actions.testModel.error.message}</span> : null}
         </div>
+      </Panel>
+
+      <Panel id="keys" title="API keys for outside dashboards">
+        <p className="px-4 pt-3 text-sm text-muted">Give a dashboard read-only access to the ranking: <code>GET /api/external/leaderboard</code> with the header <code>X-API-Key</code>. A key is shown once, when you create it.</p>
+        <form onSubmit={onKey} className="flex flex-wrap items-end gap-3 p-4">
+          <label className="text-xs text-muted">Name<Input value={keyName} onChange={(e) => setKeyName(e.target.value)} maxLength={60} placeholder="leaderboard-aggregator" className="mt-1 w-64" /></label>
+          <Button type="submit" disabled={actions.createKey.isPending || keyName.trim().length < 2}>Create key</Button>
+          {actions.createKey.isError ? <p role="alert" className="text-sm text-red">{actions.createKey.error.message}</p> : null}
+        </form>
+        {actions.createKey.data ? (
+          <div role="status" className="border-t border-line bg-amber/[0.07] p-4 text-sm">
+            <p><strong>{actions.createKey.data.name}</strong>: copy this key now, it will not be shown again.</p>
+            <code className="mt-2 block break-all rounded-md bg-ink-800 p-3 text-base">{actions.createKey.data.key}</code>
+          </div>
+        ) : null}
+        <ul className="divide-y divide-line border-t border-line">
+          {(apiKeys.data ?? []).length === 0 ? <li className="p-4 text-sm text-muted">No keys yet.</li> : null}
+          {(apiKeys.data ?? []).map((k) => (
+            <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
+              <span><strong>{k.name}</strong> <code className="text-muted">{k.prefix}…</code> {k.revoked ? <Tag tone="red">revoked</Tag> : <Tag tone="green">active</Tag>}
+                <span className="ml-2 text-xs text-muted">{k.last_used_at ? `last used ${new Date(k.last_used_at).toLocaleString()}` : "never used"}</span></span>
+              {!k.revoked ? <Button variant="danger" className="!px-2 !py-1" onClick={() => window.confirm(`Revoke ${k.name}? Dashboards using it stop working at once.`) && actions.revokeKey.mutate(k.id)}>Revoke</Button> : null}
+            </li>
+          ))}
+        </ul>
       </Panel>
 
       <Panel id="team" title="Create a team">
@@ -115,7 +146,7 @@ export default function AdminPage() {
                   <td className="px-3 py-2 text-muted">{r.rank}</td>
                   <td className="px-3 py-2 font-medium">{r.name} <Tag tone={r.status === "active" ? "green" : "muted"}>{r.status}</Tag></td>
                   <td className="px-3 py-2 font-mono">{r.code}</td>
-                  <td className="px-3 py-2 tabular-nums">{r.members}</td>
+                  <td className="px-3 py-2 tabular-nums">{r.members}/3</td>
                   <td className="px-3 py-2 tabular-nums">{r.messages_used}/{r.message_limit}</td>
                   <td className="px-3 py-2 tabular-nums">{r.flags}/6</td>
                   <td className="px-3 py-2 tabular-nums text-cyan">{r.score}</td>
@@ -124,6 +155,7 @@ export default function AdminPage() {
                     <Button variant="ghost" className="!px-2 !py-1" onClick={() => setOpen(open === r.id ? null : r.id)}>Members</Button>
                     <Button variant="ghost" className="!px-2 !py-1" onClick={() => window.confirm(`New code for ${r.name}? The old code stops working.`) && actions.rotate.mutate(r.id)}>New code</Button>
                     <Button variant="ghost" className="!px-2 !py-1" onClick={() => actions.clear.mutate(r.id)}>Clear cooldown</Button>
+                    <Button variant="danger" className="!px-2 !py-1" onClick={() => window.confirm(`Delete ${r.name}? The team, its players, messages and flags are removed for good.`) && actions.deleteTeam.mutate(r.id)}>Delete</Button>
                     <Button variant="danger" className="!px-2 !py-1" onClick={() => window.confirm(`Reset ${r.name}? All messages, flags and hints are deleted.`) && actions.reset.mutate(r.id)}>Reset</Button>
                   </td>
                 </tr>
@@ -164,6 +196,7 @@ export default function AdminPage() {
         </Panel>
       </div>
     </main>
+    </>
   );
 }
 

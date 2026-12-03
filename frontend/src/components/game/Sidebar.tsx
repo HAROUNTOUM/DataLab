@@ -1,25 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { useFlags } from "@/lib/play";
-import { Button } from "@/components/ui/Button";
 import { Panel, Tag } from "@/components/ui/Panel";
 import type { PlayState } from "@/lib/types";
 
-async function copy(text: string, mark: (v: boolean) => void) {
-  try {
-    await navigator.clipboard.writeText(text);
-    mark(true);
-    setTimeout(() => mark(false), 1500);
-  } catch {
-    /* clipboard unavailable: the text is selectable */
-  }
-}
-
 export function Sidebar({ state }: { state: PlayState }) {
   const flags = useFlags(true);
-  const [copied, setCopied] = useState<string | null>(null);
 
   return (
     <div className="flex min-h-0 flex-col gap-3 overflow-y-auto lg:gap-4">
@@ -50,9 +37,6 @@ export function Sidebar({ state }: { state: PlayState }) {
             <li key={f.level} className="space-y-1.5 p-3">
               <div className="flex items-center justify-between gap-2">
                 <code className="break-all font-mono text-xs text-text">{f.flag}</code>
-                <Button variant="ghost" className="!px-2 !py-1" onClick={() => void copy(f.flag, (v) => setCopied(v ? f.level : null))} aria-label={`Copy flag ${f.card_title}`}>
-                  {copied === f.level ? "Copied" : "Copy"}
-                </Button>
               </div>
               <p className="text-xs leading-relaxed text-muted"><strong className="text-text">{f.card_title}.</strong> {f.card_body}</p>
             </li>

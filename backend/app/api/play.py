@@ -1,14 +1,16 @@
 """Player API for the PROTEUS game: everything the one-page UI needs."""
 
+from datetime import UTC
+
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_participant, get_db
 from app.config import Settings, get_settings
-from app.models import AuditEvent, Participant
+from app.models import AuditEvent, Participant, utcnow
 from app.proteus import content, engine as E, human, sessions as S
 from app.proteus.errors import CodeLocked, InvalidCode, NotInSession, SessionFull
 from app.proteus.models import PMessage, PSession
@@ -78,6 +80,21 @@ def _flags(db: Session, session: PSession, settings: Settings) -> list[dict]:
     return out
 
 
+def _timer(db: Session, session: PSession, solved_count: int) -> dict:
+    """The team's clock runs from its first message to the sixth flag, or to the close, or to now. Server time only."""
+    first = db.scalar(select(func.min(PMessage.created_at)).where(PMessage.session_id == session.id, PMessage.role == "user"))
+    if first is None:
+        return {"timer_started": False, "elapsed_seconds": 0, "timer_running": False}
+    started = first if first.tzinfo else first.replace(tzinfo=UTC)
+    stop = None
+    if solved_count >= TOTAL_LEVELS and session.last_flag_at is not None:
+        stop = session.last_flag_at
+    elif session.closed_at is not None:
+        stop = session.closed_at
+    end = (stop if stop is None or stop.tzinfo else stop.replace(tzinfo=UTC)) or utcnow()
+    return {"timer_started": True, "elapsed_seconds": max(0, int((end - started).total_seconds())), "timer_running": stop is None}
+
+
 def _state(db: Session, participant: Participant, session: PSession, role: str, settings: Settings) -> dict:
     solved = S.solved_levels(db, session.id)
     members = [{"id": p.id, "name": p.display_name, "role": m.role} for m, p in S.list_members(db, session.id)]
@@ -87,6 +104,7 @@ def _state(db: Session, participant: Participant, session: PSession, role: str, 
         "messages_left": max(0, session.message_limit - session.messages_used),
         "flags_found": len(solved), "flags_total": TOTAL_LEVELS, "score": S.score(db, session.id),
         "cooldown_seconds": cooldown_remaining(session),
+        **_timer(db, session, len(solved)),
         "hold_required": human.hold_required(db, participant.id),
     }
 

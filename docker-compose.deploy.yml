@@ -39,7 +39,7 @@ services:
       LLM_EXTRA_BODY: ${LLM_EXTRA_BODY:-}
       LLM_JSON_MODE: ${LLM_JSON_MODE:-true}
       MESSAGE_LIMIT: ${MESSAGE_LIMIT:-30}
-      MAX_MEMBERS: ${MAX_MEMBERS:-6}
+      MAX_MEMBERS: ${MAX_MEMBERS:-3}
       BOARD_PUBLIC: ${BOARD_PUBLIC:-true}
     expose:
       - "8000"

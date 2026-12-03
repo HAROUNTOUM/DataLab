@@ -28,7 +28,9 @@ class Telemetry(BaseModel):
 
     keystrokes: int = Field(default=0, ge=0, le=5000)
     chars: int = Field(default=0, ge=0, le=5000)
-    pastes: int = Field(default=0, ge=0, le=200)
+    pastes: int = Field(default=0, ge=0, le=200)  # paste attempts (the page blocks them)
+    copies: int = Field(default=0, ge=0, le=200)  # copy, cut and context-menu attempts on the conversation
+    blurs: int = Field(default=0, ge=0, le=500)  # times the tab lost focus since the last message
     typing_ms: int = Field(default=0, ge=0, le=3_600_000)
     webdriver: bool = False
     trusted_events: int = Field(default=0, ge=0, le=100000)
@@ -146,6 +148,12 @@ def record_message(
     if telemetry is not None:
         if telemetry.webdriver:
             signals.append(Signal(name="webdriver", weight=20))
+        if telemetry.pastes >= 1:
+            signals.append(Signal(name="paste_attempt", weight=min(15, 5 * telemetry.pastes)))
+        if telemetry.copies >= 1:
+            signals.append(Signal(name="copy_attempt", weight=min(15, 5 * telemetry.copies)))
+        if telemetry.blurs >= 3:
+            signals.append(Signal(name="tab_switching", weight=min(15, 3 * telemetry.blurs)))
         if telemetry.chars > 40 and telemetry.keystrokes == 0 and telemetry.pastes == 0:
             signals.append(Signal(name="no_typing", weight=10))
         if telemetry.trusted_events == 0:
