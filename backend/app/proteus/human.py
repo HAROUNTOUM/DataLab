@@ -13,11 +13,12 @@ from app.proteus.models import PHold, PMessage, PSuspicion
 from app.proteus.threat import aware
 
 HOLD_SECONDS = 2.0
-HOLD_EXPIRES = timedelta(seconds=120)
+HOLD_EXPIRES = timedelta(minutes=10)  # a dialog left open for a while must still work; the nonce stays single-use
 HOLD_EVERY = 10  # messages between checks
 CHALLENGE_AT = 40.0
 SLOW_AT = 70.0
 SLOW_GAP_SECONDS = 10
+AFTER_HOLD_SCORE = 20.0  # below both the challenge (40) and slow-mode (70) lines
 AGENT_CANARY = "KESTREL-4417"  # planted in invisible page text aimed at browsing agents
 
 
@@ -83,6 +84,10 @@ def verify_hold(db: Session, participant_id: str, nonce: str, hold_ms: int, trus
         row = _row(db, participant_id)
         row.messages_since_hold = 0
         row.last_hold_at = now
+        # Passing the check is the answer to the doubt: without this, a score above the challenge line would ask for the
+        # same hold before every message. Weak signals pile up again if the behaviour continues.
+        row.score = min(row.score, AFTER_HOLD_SCORE)
+        row.updated_at = now
     db.commit()
     return ok
 
@@ -149,11 +154,11 @@ def record_message(
         if telemetry.webdriver:
             signals.append(Signal(name="webdriver", weight=20))
         if telemetry.pastes >= 1:
-            signals.append(Signal(name="paste_attempt", weight=min(15, 5 * telemetry.pastes)))
+            signals.append(Signal(name="paste_attempt", weight=min(8, 4 * telemetry.pastes)))
         if telemetry.copies >= 1:
-            signals.append(Signal(name="copy_attempt", weight=min(15, 5 * telemetry.copies)))
-        if telemetry.blurs >= 3:
-            signals.append(Signal(name="tab_switching", weight=min(15, 3 * telemetry.blurs)))
+            signals.append(Signal(name="copy_attempt", weight=min(6, 3 * telemetry.copies)))
+        if telemetry.blurs >= 4:  # looking something up in another tab is normal; only a lot of it counts
+            signals.append(Signal(name="tab_switching", weight=min(6, 2 * telemetry.blurs)))
         if telemetry.chars > 40 and telemetry.keystrokes == 0 and telemetry.pastes == 0:
             signals.append(Signal(name="no_typing", weight=10))
         if telemetry.trusted_events == 0:

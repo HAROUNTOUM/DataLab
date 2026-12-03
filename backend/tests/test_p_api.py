@@ -399,3 +399,36 @@ def test_paste_copy_and_tab_switching_raise_suspicion_but_never_block(g):
     g.db.expire_all()
     names = {x["name"] for x in g.db.get(PSuspicion, member(g, s, "Dee").id).signals}
     assert {"paste_attempt", "copy_attempt", "tab_switching"} <= names
+
+
+def test_passing_the_hold_clears_the_doubt_so_it_is_not_asked_again_before_every_message(g):
+    s = new_team(g)
+    h = enter(g, S.display_code(s.code), "Hal")
+    p = member(g, s, "Hal")
+    g.db.add(PSuspicion(participant_id=p.id, score=55.0, signals=[], last_hold_at=utcnow(), messages_since_hold=0, updated_at=utcnow()))
+    g.db.commit()
+    assert human.hold_required(g.db, p.id)  # 55 is above the challenge line
+    nonce = g.client.get("/api/play/hold", headers=h).json()["data"]["nonce"]
+    g.db.get(PHold, nonce).issued_at = utcnow() - timedelta(seconds=3)
+    g.db.commit()
+    assert g.client.post("/api/play/hold", headers=h, json={"nonce": nonce, "hold_ms": 2100, "trusted": True}).json()["data"]["ok"] is True
+    g.db.expire_all()
+    assert not human.hold_required(g.db, p.id)
+    assert g.db.get(PSuspicion, p.id).score <= human.AFTER_HOLD_SCORE
+    assert chat(g, h).status_code == 200
+
+
+def test_a_failed_hold_changes_nothing_and_an_old_dialog_still_works(g):
+    s = new_team(g)
+    h = enter(g, S.display_code(s.code), "Ivy")
+    p = member(g, s, "Ivy")
+    g.db.add(PSuspicion(participant_id=p.id, score=55.0, signals=[], last_hold_at=utcnow(), messages_since_hold=0, updated_at=utcnow()))
+    g.db.commit()
+    nonce = g.client.get("/api/play/hold", headers=h).json()["data"]["nonce"]
+    assert g.client.post("/api/play/hold", headers=h, json={"nonce": nonce, "hold_ms": 2100, "trusted": True}).json()["data"]["ok"] is False  # too early
+    g.db.expire_all()
+    assert g.db.get(PSuspicion, p.id).score > 40
+    nonce2 = g.client.get("/api/play/hold", headers=h).json()["data"]["nonce"]
+    g.db.get(PHold, nonce2).issued_at = utcnow() - timedelta(minutes=5)  # a dialog left open for five minutes
+    g.db.commit()
+    assert g.client.post("/api/play/hold", headers=h, json={"nonce": nonce2, "hold_ms": 2100, "trusted": True}).json()["data"]["ok"] is True

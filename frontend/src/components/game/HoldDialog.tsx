@@ -64,9 +64,16 @@ export function HoldDialog({ nonce, onVerified, onCancel, onRetry }: { nonce: st
         <button
           type="button"
           aria-label="Press and hold for two seconds"
-          onPointerDown={(e: PointerEvent) => begin(e.isTrusted)}
+          onPointerDown={(e: PointerEvent<HTMLButtonElement>) => {
+            // Keep the press with the button even if the finger or mouse drifts off the circle: leaving it is not letting go.
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              /* a pointer that cannot be captured still works while it stays inside */
+            }
+            begin(e.isTrusted);
+          }}
           onPointerUp={end}
-          onPointerLeave={end}
           onPointerCancel={end}
           onKeyDown={onKeyDown}
           onKeyUp={onKeyUp}
