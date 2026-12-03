@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useFlags } from "@/lib/play";
 import { Panel, Tag } from "@/components/ui/Panel";
+import { Credit } from "@/components/ui/Credit";
 import type { PlayState } from "@/lib/types";
 
 export function Sidebar({ state }: { state: PlayState }) {
@@ -53,6 +54,7 @@ export function Sidebar({ state }: { state: PlayState }) {
           ))}
         </ul>
       </Panel>
+      <Credit className="px-1 pb-1" />
     </div>
   );
 }

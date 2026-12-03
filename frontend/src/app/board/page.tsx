@@ -3,6 +3,7 @@
 import { useBoard } from "@/lib/play";
 import { percent } from "@/lib/format";
 import { Tag } from "@/components/ui/Panel";
+import { Credit } from "@/components/ui/Credit";
 import { TopBar } from "@/components/game/TopBar";
 
 /** Ranking board: read-only, team names only. Meant for a projector or a phone. */
@@ -62,6 +63,7 @@ export default function BoardPage() {
           </tbody>
         </table>
       </div>
+      <Credit className="mt-6" />
     </main>
     </>
   );

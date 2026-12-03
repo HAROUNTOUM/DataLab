@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
+import { Credit } from "@/components/ui/Credit";
 import type { StartInfo } from "@/lib/types";
 
 /** Home page for players: the team's session code and a display name are the whole login. */
@@ -67,6 +68,7 @@ export function EnterCard({ start, notice }: { start?: StartInfo; notice?: strin
           </Button>
         </form>
       </section>
+      <Credit className="lg:col-span-2" />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/auth";
 import { useAdminActions, useAdminOverview, useApiKeys, useIncidents, useModelStatus, useSuspects, useTeamMembers } from "@/lib/play";
 import { AdminLogin } from "@/components/game/AdminLogin";
+import { Credit } from "@/components/ui/Credit";
 import { TopBar } from "@/components/game/TopBar";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
@@ -195,6 +196,7 @@ export default function AdminPage() {
           </ul>
         </Panel>
       </div>
+      <Credit />
     </main>
     </>
   );
