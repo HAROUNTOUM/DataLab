@@ -467,3 +467,59 @@ def test_hint_costs_setting_is_validated():
     for bad in ("10", "a,b", "10,20,30", "-1,5", ""):
         with _pytest.raises(ValidationError):
             Settings(**{**base, "hint_costs": bad})
+
+
+def _solve(g, session, levels=("1",)):
+    from app.proteus.models import PSolved
+
+    for key in levels:
+        g.db.add(PSolved(session_id=session.id, level_key=key))
+    g.db.commit()
+
+
+def test_a_team_can_buy_extra_messages_with_points_and_only_with_points(g):
+    o, _ = team(g)
+    st = g.client.get("/api/play/session", headers=o).json()["data"]
+    assert st["extra"] == {"size": 5, "cost": 10, "left": 4}
+    r = g.client.post("/api/play/messages/buy", headers=o)
+    assert r.status_code == 409 and "10 points" in r.json()["error"]  # no points yet, so no purchase
+    assert g.client.post("/api/play/messages/buy").status_code == 401
+    session = g.db.scalars(select(S.PSession)).one()
+    _solve(g, session)
+    r = g.client.post("/api/play/messages/buy", headers=o)
+    d = r.json()["data"]
+    assert r.status_code == 200 and d["message_limit"] == 35 and d["messages_left"] == 35 and d["score"] == 90
+    assert d["extra"]["left"] == 3
+    assert g.client.get("/api/board").json()["data"][0]["score"] == 90  # the board sees the price
+
+
+def test_extra_messages_reopen_a_team_that_ran_out_and_are_limited(g):
+    o, _ = team(g)
+    session = g.db.scalars(select(S.PSession)).one()
+    _solve(g, session, ("1", "2"))
+    session.messages_used, session.status, session.closed_at = 30, "closed", utcnow()
+    g.db.commit()
+    assert chat(g, o).status_code in (409, 200)  # closed: nothing is sent
+    d = g.client.post("/api/play/messages/buy", headers=o).json()["data"]
+    assert d["status"] == "active" and d["messages_left"] == 5 and d["score"] == 190
+    assert chat(g, o).status_code == 200
+    for _ in range(3):
+        assert g.client.post("/api/play/messages/buy", headers=o).status_code == 200
+    r = g.client.post("/api/play/messages/buy", headers=o)
+    assert r.status_code == 409 and "all the extra messages" in r.json()["error"]  # four purchases at most
+    assert g.client.get("/api/play/session", headers=o).json()["data"]["score"] == 200 - 40
+
+
+def test_a_team_below_the_price_cannot_buy_and_a_reset_takes_the_purchases_back(g):
+    admin = user(g, "adm@example.com", admin=True)
+    o, _ = team(g)
+    session = g.db.scalars(select(S.PSession)).one()
+    _solve(g, session)
+    for _ in range(4):
+        g.client.post("/api/play/messages/buy", headers=o)
+    st = g.client.get("/api/play/session", headers=o).json()["data"]
+    assert st["message_limit"] == 50 and st["score"] == 60
+    sid = g.client.get("/api/play-admin/overview", headers=admin).json()["data"][0]["id"]
+    assert g.client.post(f"/api/play-admin/sessions/{sid}/reset", headers=admin).status_code == 200
+    st = g.client.get("/api/play/session", headers=o).json()["data"]
+    assert st["message_limit"] == 30 and st["extra"]["left"] == 4 and st["score"] == 0

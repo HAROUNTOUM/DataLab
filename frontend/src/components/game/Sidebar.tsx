@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useFlags } from "@/lib/play";
 import { Panel, Tag } from "@/components/ui/Panel";
+import { BuyMessages } from "@/components/game/BuyMessages";
 import { StepsPanel } from "@/components/game/StepsPanel";
 import { Credit } from "@/components/ui/Credit";
 import type { PlayState } from "@/lib/types";
@@ -25,6 +26,7 @@ export function Sidebar({ state }: { state: PlayState }) {
             </div>
           ))}
         </dl>
+        <div className="border-t border-line p-3"><BuyMessages state={state} /></div>
         <div className="flex gap-1.5 p-3" aria-label={`${state.flags_found} of ${state.flags_total} findings confirmed`}>
           {Array.from({ length: state.flags_total }, (_, i) => (
             <span key={i} className={`h-1.5 flex-1 rounded-full ${i < state.flags_found ? "bg-green" : "bg-line"}`} />

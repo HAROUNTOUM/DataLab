@@ -28,3 +28,11 @@ class SessionClosed(PError):
 
 class NameTaken(PError):
     pass
+
+
+class NotEnoughPoints(PError):
+    pass
+
+
+class PurchaseLimit(PError):
+    pass

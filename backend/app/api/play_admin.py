@@ -11,7 +11,7 @@ from app.models import AuditEvent, Participant
 from app.proteus import apikeys, human, sessions as S
 from app.proteus.errors import NameTaken, NotInSession
 from app.proteus.models import (
-    PApiKey, PAttempt, PHint, PHold, PIncident, PMember, PMessage, PSession, PSolved, PSuspicion,
+    PApiKey, PAttempt, PHint, PHold, PIncident, PMember, PMessage, PPurchase, PSession, PSolved, PSuspicion,
 )
 from app.proteus.llm import check_model
 from app.schemas import ApiResponse, StrictModel
@@ -126,10 +126,12 @@ def clear_cooldown(session_id: str, admin: Participant = Depends(require_admin),
 
 
 @router.post("/sessions/{session_id}/reset")
-def reset(session_id: str, admin: Participant = Depends(require_admin), db: Session = Depends(get_db)):
+def reset(session_id: str, admin: Participant = Depends(require_admin), db: Session = Depends(get_db),
+          settings: Settings = Depends(get_settings)):
     session = _get(db, session_id)
-    for model in (PMessage, PSolved, PHint, PAttempt, PIncident):
+    for model in (PMessage, PSolved, PHint, PAttempt, PIncident, PPurchase):
         db.execute(delete(model).where(model.session_id == session.id))
+    session.message_limit = settings.message_limit
     session.messages_used, session.status, session.closed_at = 0, "active", None
     session.revealed, session.respect, session.strikes = [], 1, 0
     session.cooldown_until, session.last_flag_at = None, None
@@ -196,7 +198,7 @@ def delete_team(session_id: str, admin: Participant = Depends(require_admin), db
     """Remove a team and everything it owns: messages, flags, hints, incidents and its players (no accounts remain)."""
     session = _get(db, session_id)
     member_ids = [m.participant_id for m in db.scalars(select(PMember).where(PMember.session_id == session.id))]
-    for model in (PMessage, PSolved, PHint, PAttempt, PIncident):
+    for model in (PMessage, PSolved, PHint, PAttempt, PIncident, PPurchase):
         db.execute(delete(model).where(model.session_id == session.id))
     if member_ids:
         db.execute(delete(PSuspicion).where(PSuspicion.participant_id.in_(member_ids)))

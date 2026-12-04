@@ -6,6 +6,7 @@ import { AiNotice } from "@/components/game/AiNotice";
 import { clock } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { TextArea } from "@/components/ui/Field";
+import { BuyMessages } from "@/components/game/BuyMessages";
 import type { PlayState, Telemetry } from "@/lib/types";
 
 const MAX = 700;
@@ -64,7 +65,10 @@ export function Composer({ state, busy, onSend, onHint, onVerify, hintBusy }: {
     <form onSubmit={submit} className="border-t border-line bg-ink-850 p-3">
       <AiNotice id="composer" />
       {closed ? (
-        <p role="status" className="mb-2 border-l-2 border-l-amber bg-amber/[0.06] px-3 py-2 text-sm">Your team has used all {state.message_limit} messages. The session is closed.</p>
+        <div role="status" className="mb-2 space-y-2 border-l-2 border-l-amber bg-amber/[0.06] px-3 py-2 text-sm">
+          <p>Your team has used all {state.message_limit} messages. The session is closed.</p>
+          <BuyMessages state={state} emphasis />
+        </div>
       ) : cooldown > 0 ? (
         <p role="status" className="mb-2 border-l-2 border-l-red bg-red/[0.06] px-3 py-2 text-sm">Lab security: no messages for {clock(cooldown)}.</p>
       ) : state.hold_required ? (

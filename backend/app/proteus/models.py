@@ -146,3 +146,16 @@ class PApiKey(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PPurchase(Base):
+    """Extra messages bought with points. The cost is fixed when the purchase is made."""
+
+    __tablename__ = "p_purchases"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[str] = mapped_column(ForeignKey("p_sessions.id"), index=True)
+    participant_id: Mapped[str | None] = mapped_column(ForeignKey("participants.id"))
+    messages: Mapped[int] = mapped_column(Integer)
+    cost: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -12,7 +12,7 @@ from app.api.deps import get_current_participant, get_db
 from app.config import Settings, get_settings
 from app.models import AuditEvent, Participant, utcnow
 from app.proteus import content, engine as E, human, sessions as S
-from app.proteus.errors import CodeLocked, InvalidCode, NotInSession, SessionFull
+from app.proteus.errors import CodeLocked, InvalidCode, NotEnoughPoints, NotInSession, PurchaseLimit, SessionFull
 from app.proteus.models import PMessage, PSession
 from app.proteus.seed import reveal_flag
 from app.proteus.threat import cooldown_remaining
@@ -104,6 +104,8 @@ def _state(db: Session, participant: Participant, session: PSession, role: str, 
         "messages_left": max(0, session.message_limit - session.messages_used),
         "flags_found": len(solved), "flags_total": TOTAL_LEVELS, "score": S.score(db, session.id),
         "cooldown_seconds": cooldown_remaining(session),
+        "extra": {"size": settings.extra_messages, "cost": settings.extra_messages_cost,
+                  "left": max(0, settings.extra_messages_max - S.purchase_count(db, session.id))},
         "hint_costs": list(S.hint_costs()), "revealed": sorted(session.revealed or []), "solved": list(solved),
         **_timer(db, session, len(solved)),
         "hold_required": human.hold_required(db, participant.id),
@@ -172,6 +174,23 @@ def chat(body: ChatIn, participant: Participant = Depends(get_current_participan
     db.refresh(session)
     return _ok({"kind": out.kind, "reply": out.reply, "counted": out.counted, "new_flags": out.new_flags,
                 "cooldown_seconds": out.cooldown_seconds, "state": _state(db, participant, session, "member", settings)})
+
+
+@router.post("/messages/buy")
+def buy_messages(participant: Participant = Depends(get_current_participant), db: Session = Depends(get_db),
+                 settings: Settings = Depends(get_settings)):
+    """Extra messages for points (EXTRA_MESSAGES, EXTRA_MESSAGES_COST, EXTRA_MESSAGES_MAX)."""
+    session, role = _member(db, participant)
+    try:
+        S.buy_messages(db, session, participant, size=settings.extra_messages, cost=settings.extra_messages_cost,
+                       max_purchases=settings.extra_messages_max)
+    except PurchaseLimit:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Your team has bought all the extra messages it can.") from None
+    except NotEnoughPoints:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"You need at least {settings.extra_messages_cost} points to buy messages.") from None
+    db.add(AuditEvent(participant_id=participant.id, event_type="p_messages_bought", event_data={"session": session.id}))
+    db.commit()
+    return _ok(_state(db, participant, session, role, settings))
 
 
 @router.get("/messages")

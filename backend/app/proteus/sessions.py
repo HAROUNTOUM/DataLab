@@ -15,11 +15,13 @@ from app.proteus.errors import (
     CodeLocked,
     InvalidCode,
     NameTaken,
+    NotEnoughPoints,
+    PurchaseLimit,
     NotInSession,
     SessionClosed,
     SessionFull,
 )
-from app.proteus.models import PHint, PMember, PSession, PSolved
+from app.proteus.models import PHint, PMember, PPurchase, PSession, PSolved
 from app.services.rate_limit import SlidingWindowLimiter
 
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L
@@ -178,8 +180,34 @@ def hint_cost_total(db: Session, session_id: str) -> int:
     return sum(costs[t - 1] for t in tiers if 1 <= t <= len(costs))
 
 
+def purchase_cost_total(db: Session, session_id: str) -> int:
+    return int(db.scalar(select(func.coalesce(func.sum(PPurchase.cost), 0)).where(PPurchase.session_id == session_id)) or 0)
+
+
+def purchase_count(db: Session, session_id: str) -> int:
+    return int(db.scalar(select(func.count()).select_from(PPurchase).where(PPurchase.session_id == session_id)) or 0)
+
+
 def score(db: Session, session_id: str) -> int:
-    return max(0, len(solved_levels(db, session_id)) * FLAG_POINTS - hint_cost_total(db, session_id))
+    earned = len(solved_levels(db, session_id)) * FLAG_POINTS - hint_cost_total(db, session_id) - purchase_cost_total(db, session_id)
+    return max(0, earned)
+
+
+def buy_messages(db: Session, session: PSession, participant: Participant | None, *, size: int, cost: int, max_purchases: int) -> PSession:
+    """Spend points for more messages. Needs the points in hand (a score of 0 cannot buy), and a team can buy only so often.
+    A team that ran out of messages is open again."""
+    if purchase_count(db, session.id) >= max_purchases:
+        raise PurchaseLimit()
+    if score(db, session.id) < cost:
+        raise NotEnoughPoints()
+    db.execute(update(PSession).where(PSession.id == session.id).values(message_limit=PSession.message_limit + size))
+    db.add(PPurchase(session_id=session.id, participant_id=participant.id if participant else None, messages=size, cost=cost))
+    db.flush()
+    db.refresh(session)
+    if session.status == "closed" and session.messages_used < session.message_limit:
+        session.status, session.closed_at = "active", None
+    db.commit()
+    return session
 
 
 @dataclass(frozen=True)

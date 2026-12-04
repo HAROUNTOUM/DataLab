@@ -56,6 +56,18 @@ export function useChat() {
   });
 }
 
+export function useBuyMessages() {
+  const qc = useQueryClient();
+  const refresh = useRefreshGame();
+  return useMutation({
+    mutationFn: () => api.post<PlayState>("/api/play/messages/buy"),
+    onSuccess: (state) => {
+      qc.setQueryData(keys.state, state);
+      void refresh();
+    },
+  });
+}
+
 export function useHint() {
   const refresh = useRefreshGame();
   return useMutation({ mutationFn: () => api.post<HintOut>("/api/play/hint"), onSuccess: () => void refresh() });

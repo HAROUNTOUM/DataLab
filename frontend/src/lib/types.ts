@@ -14,6 +14,7 @@ export type PlayState = {
   cooldown_seconds: number;
   hold_required: boolean;
   hint_costs: [number, number];
+  extra: { size: number; cost: number; left: number };
   revealed: string[];
   solved: string[];
   timer_started: boolean;
