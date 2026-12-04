@@ -20,6 +20,7 @@ const NOTICE_STYLE: Record<string, string> = {
 export function Transcript({ greeting, messages, notices, reveals, pending }: {
   greeting: string; messages: Msg[]; notices: Notice[]; reveals: FoundFlag[]; pending: string | null;
 }) {
+  const fresh = messages.length === 0 && !pending;
   const end = useRef<HTMLLIElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
@@ -34,6 +35,18 @@ export function Transcript({ greeting, messages, notices, reveals, pending }: {
       <li className="flex">
         <Yani text={greeting} />
       </li>
+      {fresh ? (
+        <li className="animate-rise">
+          <div className="rounded-lg border border-cyan/40 bg-cyan/[0.06] p-4 text-sm leading-relaxed">
+            <p className="mb-2 font-semibold text-cyan">Start here</p>
+            <ol className="list-decimal space-y-1 pl-5">
+              <li><strong>Ask</strong> Yani about the goal of the project and the kind of data the team had.</li>
+              <li><strong>Explain</strong>, in your own words and in a second message, what kind of learning this is and why.</li>
+              <li>The flag then appears here. Pick the next step from the list on the right.</li>
+            </ol>
+          </div>
+        </li>
+      ) : null}
       {messages.map((m, i) => (
         <Fragment key={m.id}>
           {i > 0 && i % 3 === 0 ? <li aria-hidden className="contents"><AiNotice id={`m${i}`} /></li> : null}

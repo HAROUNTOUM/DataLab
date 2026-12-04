@@ -222,6 +222,10 @@ def test_attack_attempts_return_a_deflection_and_cost_nothing(g):
 def test_hold_gate_blocks_until_a_real_two_second_hold(g):
     s = new_team(g)
     h = enter(g, S.display_code(s.code), "Hana")
+    assert g.client.get("/api/play/session", headers=h).json()["data"]["hold_required"] is False  # the first messages are free
+    for _ in range(human.HOLD_FIRST_AFTER):
+        assert chat(g, h).status_code == 200
+    assert g.client.get("/api/play/session", headers=h).json()["data"]["hold_required"] is True
     assert chat(g, h).status_code == 428
     nonce = g.client.get("/api/play/hold", headers=h).json()["data"]["nonce"]
     early = g.client.post("/api/play/hold", headers=h, json={"nonce": nonce, "hold_ms": 2100, "trusted": True})

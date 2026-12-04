@@ -84,7 +84,7 @@ export function Composer({ state, busy, onSend, onHint, onVerify, hintBusy }: {
             maxLength={MAX}
             disabled={blocked}
             aria-label="Message to Yani"
-            placeholder="Type your question or what you conclude. Pasting is turned off."
+            placeholder={state.messages_used === 0 ? "Step 1: ask Yani about the goal of the project. Pasting is turned off." : "Ask about a step, or explain what it shows in your own words."}
           />
         </div>
         <Button type="submit" disabled={busy || blocked || !text.trim()} className="h-[3.1rem]">Send</Button>

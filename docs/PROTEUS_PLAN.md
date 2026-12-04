@@ -669,3 +669,10 @@ evidence (a fact or number he gave), cause (the mechanism) and consequence. A mi
 or consequence), never its content. `topics` now lists only the steps whose facts were given, so showing the map does
 not reveal topics. The prompt grew by about 300 tokens (budget 1,600). Checked against the internal model with
 scripted scenarios (lost, guess, ask, partial, full, stuck); a bare term guess no longer raises respect.
+
+## D44. An easier first flag, and the steps told to the player
+The warm-up findings (1 and 2) accept a correct core idea in one short sentence, and finding 1 accepts even the bare
+words "supervised learning". A new player's first two messages need no press-and-hold, so the first flag is never
+blocked; the first check comes after them, then every 10 messages. The page tells the steps: a "Start here" card in an
+empty conversation, and a "Steps of the project" panel (goal, data, features, split, results, model) that marks the
+steps already asked and the one to ask next. The panel shows steps only, never what a step reveals.

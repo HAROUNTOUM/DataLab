@@ -15,6 +15,7 @@ from app.proteus.threat import aware
 HOLD_SECONDS = 2.0
 HOLD_EXPIRES = timedelta(minutes=10)  # a dialog left open for a while must still work; the nonce stays single-use
 HOLD_EVERY = 10  # messages between checks
+HOLD_FIRST_AFTER = 2  # a new player sends the first messages freely, so the warm-up flag is never blocked; the first check comes after them
 CHALLENGE_AT = 40.0
 SLOW_AT = 70.0
 SLOW_GAP_SECONDS = 10
@@ -111,7 +112,8 @@ def hold_required(db: Session, participant_id: str, now=None) -> bool:
     row = _row(db, participant_id)
     if row.allowlisted:
         return False
-    return row.last_hold_at is None or row.messages_since_hold >= HOLD_EVERY or assess(db, participant_id, now).challenge
+    first_check_due = row.last_hold_at is None and row.messages_since_hold >= HOLD_FIRST_AFTER
+    return first_check_due or row.messages_since_hold >= HOLD_EVERY or assess(db, participant_id, now).challenge
 
 
 def slow_mode_wait(db: Session, participant_id: str, session_id: str, now=None) -> int:

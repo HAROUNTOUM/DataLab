@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useFlags } from "@/lib/play";
 import { Panel, Tag } from "@/components/ui/Panel";
+import { StepsPanel } from "@/components/game/StepsPanel";
 import { Credit } from "@/components/ui/Credit";
 import type { PlayState } from "@/lib/types";
 
@@ -30,6 +31,8 @@ export function Sidebar({ state }: { state: PlayState }) {
           ))}
         </div>
       </Panel>
+
+      <StepsPanel state={state} />
 
       <Panel id="flags" title="Flags found" aside={<Link href="/board" target="_blank" className="font-mono text-xs text-cyan hover:underline">Ranking ↗</Link>}>
         <ul className="divide-y divide-line">

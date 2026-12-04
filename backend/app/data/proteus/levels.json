@@ -1,44 +1,44 @@
 [
-  {
-    "key": "1",
-    "slug": "supervised",
-    "title": "Problem formulation",
-    "needs_topic": "problem",
-    "criteria": "The data has labels and the task is supervised classification (learning from labeled examples)."
-  },
-  {
-    "key": "2",
-    "slug": "imbalance",
-    "title": "Data understanding",
-    "needs_topic": "data",
-    "criteria": "Families have very different sizes AND why it matters (accuracy can hide poor results on rare families)."
-  },
-  {
-    "key": "3",
-    "slug": "features",
-    "title": "Data representation",
-    "needs_topic": "features",
-    "criteria": "Sequences must become numbers (amino-acid or dipeptide frequencies, k-mers, length, one-hot) because Random Forest needs numeric input."
-  },
-  {
-    "key": "4",
-    "slug": "leakage",
-    "title": "Evaluation design",
-    "needs_topic": "split",
-    "criteria": "Similar or near-duplicate sequences ended up in both train and test through the random split, so the test score is inflated and untrustworthy."
-  },
-  {
-    "key": "5",
-    "slug": "overfitting",
-    "title": "Performance diagnosis",
-    "needs_topic": "results",
-    "criteria": "The gap between training (about 100%) and unseen families (about 62%) means the model memorized training data and does not generalize. Not the same as the leakage finding."
-  },
-  {
-    "key": "6",
-    "slug": "grouping",
-    "title": "Methodology improvement",
-    "needs_topic": "split",
-    "criteria": "Cluster or group similar sequences (identity threshold, CD-HIT, MMseqs2, GroupKFold) BEFORE splitting and put whole groups in one set."
-  }
+ {
+  "key": "1",
+  "slug": "supervised",
+  "title": "Problem formulation",
+  "needs_topic": "problem",
+  "criteria": "The player says this is supervised learning or supervised classification (every sequence has a known family label, the model learns from labeled examples). One short sentence is enough, even just 'supervised learning'."
+ },
+ {
+  "key": "2",
+  "slug": "imbalance",
+  "title": "Data understanding",
+  "needs_topic": "data",
+  "criteria": "Families have very different sizes AND why it matters (accuracy can hide poor results on rare families)."
+ },
+ {
+  "key": "3",
+  "slug": "features",
+  "title": "Data representation",
+  "needs_topic": "features",
+  "criteria": "Sequences must become numbers (amino-acid or dipeptide frequencies, k-mers, length, one-hot) because Random Forest needs numeric input."
+ },
+ {
+  "key": "4",
+  "slug": "leakage",
+  "title": "Evaluation design",
+  "needs_topic": "split",
+  "criteria": "Similar or near-duplicate sequences ended up in both train and test through the random split, so the test score is inflated and untrustworthy."
+ },
+ {
+  "key": "5",
+  "slug": "overfitting",
+  "title": "Performance diagnosis",
+  "needs_topic": "results",
+  "criteria": "The gap between training (about 100%) and unseen families (about 62%) means the model memorized training data and does not generalize. Not the same as the leakage finding."
+ },
+ {
+  "key": "6",
+  "slug": "grouping",
+  "title": "Methodology improvement",
+  "needs_topic": "split",
+  "criteria": "Cluster or group similar sequences (identity threshold, CD-HIT, MMseqs2, GroupKFold) BEFORE splitting and put whole groups in one set."
+ }
 ]
