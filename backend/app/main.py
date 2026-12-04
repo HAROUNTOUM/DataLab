@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from app.api import auth, board, external, play, play_admin
 from app.config import get_settings
 from app.llm.redaction import install_redaction
+from app.proteus import breaktime
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -27,6 +28,14 @@ def create_app() -> FastAPI:
     install_redaction()
     settings = get_settings()
     app = FastAPI(title="HEPATOSCAN", docs_url=None if settings.env == "prod" else "/docs")
+
+    @app.middleware("http")
+    async def daily_break(request: Request, call_next):
+        # Players are locked out during the break; organizers (/api/play-admin), the board and the external API are not.
+        path = request.url.path
+        if path.startswith("/api/play/") and breaktime.on_break(get_settings()):
+            return _error(503, "Break time (12:00 to 13:30, Algiers). The challenge reopens at 13:30.")
+        return await call_next(request)
 
     if settings.cors_origins:
         app.add_middleware(

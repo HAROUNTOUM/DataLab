@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     extra_messages_cost: int = Field(default=10, ge=0, le=1000)  # points taken per purchase
     extra_messages_max: int = Field(default=4, ge=0, le=20)  # purchases a team may make (0 turns the feature off)
     hint_costs: str = "10,20"  # points taken for the first and the second hint of a step; "10,20" makes them cost; "0,0" is free
+    # Daily break (lunch and prayer) in Algiers time, which is UTC+1 all year. The game is closed to players in between.
+    break_enabled: bool = True
+    break_start: str = "12:00"
+    break_end: str = "13:30"
     yani_gruffness: str = "medium"
     board_public: bool = True
 
@@ -52,6 +56,14 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.0
     llm_json_mode: bool = True  # send response_format=json_object; retried without it when the server answers 400
     llm_verify_tls: bool = True  # false only for an internal endpoint with a self-signed certificate
+
+    @field_validator("break_start", "break_end")
+    @classmethod
+    def _valid_clock(cls, value: str) -> str:
+        parts = value.strip().split(":")
+        if len(parts) != 2 or not all(p.isdigit() for p in parts) or int(parts[0]) > 23 or int(parts[1]) > 59:
+            raise ValueError("BREAK_START and BREAK_END must look like 12:00")
+        return f"{int(parts[0]):02d}:{int(parts[1]):02d}"
 
     @field_validator("hint_costs")
     @classmethod

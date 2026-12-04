@@ -112,6 +112,23 @@ body {
   .animate-blink { animation: blink 1.2s infinite; }
 }
 
+/* Break notice: the mosque rests on a gentle float, the crescent sways, the stars twinkle, the dome and minaret lights glow. */
+@keyframes mosque-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes mosque-sway { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+@keyframes mosque-twinkle { 0%, 100% { opacity: 0.25; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1.3); } }
+@keyframes mosque-glow { 0%, 100% { opacity: 0.15; } 50% { opacity: 0.9; } }
+@keyframes mosque-dome { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.025); } }
+.mosque-crescent { transform-box: fill-box; transform-origin: 50% 90%; }
+.mosque-star circle, .mosque-dome { transform-box: fill-box; transform-origin: center; }
+.mosque-dome { transform-origin: 50% 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .mosque { animation: mosque-float 4s ease-in-out infinite; }
+  .mosque-crescent { animation: mosque-sway 3.2s ease-in-out infinite; }
+  .mosque-star circle { animation: mosque-twinkle 2.8s ease-in-out infinite; }
+  .mosque-glow { animation: mosque-glow 2.4s ease-in-out infinite; }
+  .mosque-dome { animation: mosque-dome 4s ease-in-out infinite; }
+}
+
 /* The conversation is for reading in the page: no selecting, dragging or printing it. Inputs stay editable. */
 .no-copy, .no-copy * {
   -webkit-user-select: none;

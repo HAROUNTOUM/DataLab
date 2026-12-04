@@ -540,3 +540,23 @@ def test_an_organizer_can_set_a_teams_score_and_flags_still_count_after(g):
     assert g.client.get("/api/play-admin/overview", headers=admin).json()["data"][0]["score"] == 150
     g.client.post(f"/api/play-admin/sessions/{sid}/reset", headers=admin)
     assert g.client.get("/api/play/session", headers=o).json()["data"]["score"] == 0
+
+
+def test_the_daily_break_closes_the_game_to_players_only(g, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from app.proteus import breaktime
+    from app.config import get_settings
+
+    settings = get_settings().model_copy(update={"break_enabled": True})
+    algiers = timezone(timedelta(hours=1))
+    for hour, minute, closed in ((11, 59, False), (12, 0, True), (13, 29, True), (13, 30, False)):
+        assert breaktime.on_break(settings, datetime(2026, 12, 4, hour, minute, tzinfo=algiers)) is closed
+    assert breaktime.on_break(settings, datetime(2026, 12, 4, 11, 30, tzinfo=timezone.utc)) is True  # 12:30 in Algiers
+    assert breaktime.on_break(get_settings(), datetime(2026, 12, 4, 12, 30, tzinfo=algiers)) is False  # switched off in tests
+
+    monkeypatch.setattr(breaktime, "on_break", lambda *_: True)
+    admin = user(g, "adm@example.com", admin=True)
+    r = g.client.post("/api/play/enter", json={"code": "AAAA-AAAA", "name": "Salma"})
+    assert r.status_code == 503 and "Break time" in r.json()["error"]
+    assert g.client.get("/api/play-admin/overview", headers=admin).status_code == 200
+    assert g.client.get("/api/board").status_code == 200
