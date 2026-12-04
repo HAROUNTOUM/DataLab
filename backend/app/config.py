@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     llm_extra_body: str = ""  # optional JSON object merged into every request, for example {"chat_template_kwargs":{"enable_thinking":false}}
     llm_timeout_seconds: float = 45.0  # per call
     llm_total_timeout_seconds: float = 100.0  # per message, including the one repair retry
+    llm_max_concurrency: int = 3  # model calls at once; the others wait (the internal server fails when too many arrive together)
     llm_max_tokens: int = 800
     llm_temperature: float = 0.0
     llm_json_mode: bool = True  # send response_format=json_object; retried without it when the server answers 400

@@ -5,6 +5,7 @@ with the log redactor, and is never stored, returned or logged."""
 
 import json
 import logging
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -100,6 +101,18 @@ def _log_refusal(r: httpx.Response, category: str) -> None:
     log.warning("model endpoint answered %s (%s); body=%.160s", r.status_code, category, r.text)
 
 
+_gate_lock = threading.Lock()
+_gates: dict[int, threading.BoundedSemaphore] = {}
+
+
+def _gate(settings: Settings) -> threading.BoundedSemaphore:
+    """At most LLM_MAX_CONCURRENCY calls at once. The internal server garbles its answers when many arrive together,
+    so extra messages wait their turn here instead of failing."""
+    size = max(1, settings.llm_max_concurrency)
+    with _gate_lock:
+        return _gates.setdefault(size, threading.BoundedSemaphore(size))
+
+
 def call_model(
     messages: list[dict],
     settings: Settings,
@@ -121,7 +134,8 @@ def call_model(
             t0 = clock()
             try:
                 # Some servers' JSON mode produces broken output; the repair retry asks again without it.
-                r = _chat(client, settings, convo, json_mode=settings.llm_json_mode and not repair)
+                with _gate(settings):
+                    r = _chat(client, settings, convo, json_mode=settings.llm_json_mode and not repair)
             except httpx.ConnectTimeout:
                 attempts.append(ProviderAttempt(provider=PROVIDER_NAME, category="connect_timeout", latency_ms=int((clock() - t0) * 1000)))
                 break
