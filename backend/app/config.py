@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     extra_messages: int = Field(default=5, ge=1, le=50)  # messages a team gets per purchase
     extra_messages_cost: int = Field(default=10, ge=0, le=1000)  # points taken per purchase
     extra_messages_max: int = Field(default=4, ge=0, le=20)  # purchases a team may make (0 turns the feature off)
-    hint_costs: str = "0,0"  # points taken for the first and the second hint of a step; "10,20" makes them cost; "0,0" is free
+    hint_costs: str = "10,20"  # points taken for the first and the second hint of a step; "10,20" makes them cost; "0,0" is free
     yani_gruffness: str = "medium"
     board_public: bool = True
 
