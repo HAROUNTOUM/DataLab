@@ -523,3 +523,20 @@ def test_a_team_below_the_price_cannot_buy_and_a_reset_takes_the_purchases_back(
     assert g.client.post(f"/api/play-admin/sessions/{sid}/reset", headers=admin).status_code == 200
     st = g.client.get("/api/play/session", headers=o).json()["data"]
     assert st["message_limit"] == 30 and st["extra"]["left"] == 4 and st["score"] == 0
+
+
+def test_an_organizer_can_set_a_teams_score_and_flags_still_count_after(g):
+    admin = user(g, "adm@example.com", admin=True)
+    o, _ = team(g)
+    session = g.db.scalars(select(S.PSession)).one()
+    sid = g.client.get("/api/play-admin/overview", headers=admin).json()["data"][0]["id"]
+    assert g.client.post(f"/api/play-admin/sessions/{sid}/score", json={"score": 50}, headers=o).status_code in (401, 403)
+    assert g.client.post(f"/api/play-admin/sessions/{sid}/score", json={"score": -5}, headers=admin).status_code == 422
+    r = g.client.post(f"/api/play-admin/sessions/{sid}/score", json={"score": 50}, headers=admin)
+    assert r.status_code == 200 and r.json()["data"]["score"] == 50
+    assert g.client.get("/api/play/session", headers=o).json()["data"]["score"] == 50
+    _solve(g, session)
+    assert g.client.get("/api/play/session", headers=o).json()["data"]["score"] == 150  # the adjustment stays
+    assert g.client.get("/api/play-admin/overview", headers=admin).json()["data"][0]["score"] == 150
+    g.client.post(f"/api/play-admin/sessions/{sid}/reset", headers=admin)
+    assert g.client.get("/api/play/session", headers=o).json()["data"]["score"] == 0

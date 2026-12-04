@@ -24,6 +24,10 @@ class TeamIn(StrictModel):
     name: str = Field(min_length=2, max_length=60)
 
 
+class ScoreIn(StrictModel):
+    score: int = Field(ge=0, le=100000)
+
+
 class ApiKeyIn(StrictModel):
     name: str = Field(min_length=2, max_length=60)
 
@@ -125,6 +129,16 @@ def clear_cooldown(session_id: str, admin: Participant = Depends(require_admin),
     return ApiResponse(success=True, data={"cleared": True})
 
 
+@router.post("/sessions/{session_id}/score")
+def set_score(session_id: str, body: ScoreIn, admin: Participant = Depends(require_admin), db: Session = Depends(get_db)):
+    session = _get(db, session_id)
+    before = S.score(db, session.id)
+    after = S.set_score(db, session, body.score)
+    db.add(AuditEvent(participant_id=admin.id, event_type="p_admin_score_set", event_data={"session": session.id, "before": before, "after": after}))
+    db.commit()
+    return ApiResponse(success=True, data={"score": after})
+
+
 @router.post("/sessions/{session_id}/reset")
 def reset(session_id: str, admin: Participant = Depends(require_admin), db: Session = Depends(get_db),
           settings: Settings = Depends(get_settings)):
@@ -133,7 +147,7 @@ def reset(session_id: str, admin: Participant = Depends(require_admin), db: Sess
         db.execute(delete(model).where(model.session_id == session.id))
     session.message_limit = settings.message_limit
     session.messages_used, session.status, session.closed_at = 0, "active", None
-    session.revealed, session.respect, session.strikes = [], 1, 0
+    session.revealed, session.respect, session.strikes, session.score_adjust = [], 1, 0, 0
     session.cooldown_until, session.last_flag_at = None, None
     db.add(AuditEvent(participant_id=admin.id, event_type="p_admin_session_reset", event_data={"session": session.id}))
     db.commit()

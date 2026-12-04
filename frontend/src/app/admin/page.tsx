@@ -155,6 +155,12 @@ export default function AdminPage() {
                   <td className="flex flex-wrap gap-1.5 px-3 py-2">
                     <Button variant="ghost" className="!px-2 !py-1" onClick={() => setOpen(open === r.id ? null : r.id)}>Members</Button>
                     <Button variant="ghost" className="!px-2 !py-1" onClick={() => window.confirm(`New code for ${r.name}? The old code stops working.`) && actions.rotate.mutate(r.id)}>New code</Button>
+                    <Button variant="ghost" className="!px-2 !py-1" onClick={() => {
+                      const input = window.prompt(`New score for ${r.name} (now ${r.score}). Flags found later still add points.`, String(r.score));
+                      const value = input === null || input.trim() === "" ? NaN : Number(input);
+                      if (Number.isInteger(value) && value >= 0) actions.setScore.mutate({ id: r.id, score: value });
+                      else if (input !== null) window.alert("Enter a whole number, 0 or more.");
+                    }}>Set score</Button>
                     <Button variant="ghost" className="!px-2 !py-1" onClick={() => actions.clear.mutate(r.id)}>Clear cooldown</Button>
                     <Button variant="danger" className="!px-2 !py-1" onClick={() => window.confirm(`Delete ${r.name}? The team, its players, messages and flags are removed for good.`) && actions.deleteTeam.mutate(r.id)}>Delete</Button>
                     <Button variant="danger" className="!px-2 !py-1" onClick={() => window.confirm(`Reset ${r.name}? All messages, flags and hints are deleted.`) && actions.reset.mutate(r.id)}>Reset</Button>

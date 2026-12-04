@@ -22,6 +22,7 @@ class PSession(Base):
     revealed: Mapped[list] = mapped_column(JSON, default=list)
     respect: Mapped[int] = mapped_column(Integer, default=1)
     strikes: Mapped[int] = mapped_column(Integer, default=0)
+    score_adjust: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # points an organizer added or removed
     last_strike_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cooldown_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_flag_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -188,9 +188,21 @@ def purchase_count(db: Session, session_id: str) -> int:
     return int(db.scalar(select(func.count()).select_from(PPurchase).where(PPurchase.session_id == session_id)) or 0)
 
 
+def earned_points(db: Session, session_id: str) -> int:
+    """Points from flags, minus hints and purchases, before any organizer adjustment."""
+    return len(solved_levels(db, session_id)) * FLAG_POINTS - hint_cost_total(db, session_id) - purchase_cost_total(db, session_id)
+
+
 def score(db: Session, session_id: str) -> int:
-    earned = len(solved_levels(db, session_id)) * FLAG_POINTS - hint_cost_total(db, session_id) - purchase_cost_total(db, session_id)
-    return max(0, earned)
+    adjust = db.scalar(select(PSession.score_adjust).where(PSession.id == session_id)) or 0
+    return max(0, earned_points(db, session_id) + adjust)
+
+
+def set_score(db: Session, session: PSession, target: int) -> int:
+    """Organizer sets the team's score to `target`: the difference is kept as an adjustment, so later flags still count."""
+    session.score_adjust = target - earned_points(db, session.id)
+    db.commit()
+    return score(db, session.id)
 
 
 def buy_messages(db: Session, session: PSession, participant: Participant | None, *, size: int, cost: int, max_purchases: int) -> PSession:

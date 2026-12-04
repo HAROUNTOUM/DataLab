@@ -109,6 +109,7 @@ export function useAdminActions() {
     testModel: useMutation({ mutationFn: () => api.post<ModelTest>("/api/play-admin/model/test") }),
     clear: useMutation({ mutationFn: (id: string) => api.post(`/api/play-admin/sessions/${id}/clear-cooldown`), onSuccess: done }),
     reset: useMutation({ mutationFn: (id: string) => api.post(`/api/play-admin/sessions/${id}/reset`), onSuccess: done }),
+    setScore: useMutation({ mutationFn: (v: { id: string; score: number }) => api.post(`/api/play-admin/sessions/${v.id}/score`, { score: v.score }), onSuccess: done }),
     allow: useMutation({ mutationFn: (id: string) => api.post(`/api/play-admin/suspicion/${id}/allowlist`), onSuccess: done }),
   };
 }
