@@ -560,3 +560,12 @@ def test_the_daily_break_closes_the_game_to_players_only(g, monkeypatch):
     assert r.status_code == 503 and "Break time" in r.json()["error"]
     assert g.client.get("/api/play-admin/overview", headers=admin).status_code == 200
     assert g.client.get("/api/board").status_code == 200
+
+
+def test_messages_yani_never_answered_do_not_bring_the_hold_closer(g):
+    g.settings = g.settings.model_copy(update={"llm_base_url": ""})  # the model is down
+    o, _ = team(g)
+    for _ in range(5):
+        r = chat(g, o)
+        assert r.status_code == 200 and r.json()["data"]["kind"] == "unavailable"  # never "hold_required"
+    assert g.client.get("/api/play/session", headers=o).json()["data"]["hold_required"] is False

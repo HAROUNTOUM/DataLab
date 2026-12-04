@@ -58,6 +58,9 @@ class HoldIn(StrictModel):
     trusted: bool
 
 
+NOT_ANSWERED = frozenset({"unavailable", "busy", "closed", "cooldown"})
+
+
 class ChatIn(StrictModel):
     text: str = Field(min_length=1, max_length=2000)
     telemetry: human.Telemetry | None = None
@@ -170,7 +173,10 @@ def chat(body: ChatIn, participant: Participant = Depends(get_current_participan
                                 transport=transport)
     except ValueError:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Empty message") from None
-    human.record_message(db, participant.id, session.id, body.text, body.telemetry, attack=out.kind in {"deflect", "warden"} and not out.counted)
+    # A message that Yani never answered (model down, closed, cooldown, busy) is not a human check: it must not bring the hold closer,
+    # or a team retrying through an outage would be asked to hold after two tries.
+    if out.kind not in NOT_ANSWERED:
+        human.record_message(db, participant.id, session.id, body.text, body.telemetry, attack=out.kind in {"deflect", "warden"} and not out.counted)
     db.refresh(session)
     return _ok({"kind": out.kind, "reply": out.reply, "counted": out.counted, "new_flags": out.new_flags,
                 "cooldown_seconds": out.cooldown_seconds, "state": _state(db, participant, session, "member", settings)})
