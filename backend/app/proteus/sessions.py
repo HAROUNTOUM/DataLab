@@ -7,6 +7,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.models import Participant, utcnow
 from app.proteus import content
 from app.proteus.errors import (
@@ -165,8 +166,16 @@ def solved_levels(db: Session, session_id: str) -> list[str]:
     return sorted(db.scalars(select(PSolved.level_key).where(PSolved.session_id == session_id)))
 
 
+def hint_costs() -> tuple[int, int]:
+    """Points for the first and second hint, from HINT_COSTS. Read when used, so a change applies to every team at once."""
+    a, b = get_settings().hint_costs.split(",")
+    return int(a), int(b)
+
+
 def hint_cost_total(db: Session, session_id: str) -> int:
-    return int(db.scalar(select(func.coalesce(func.sum(PHint.cost), 0)).where(PHint.session_id == session_id)) or 0)
+    costs = hint_costs()
+    tiers = db.scalars(select(PHint.tier).where(PHint.session_id == session_id)).all()
+    return sum(costs[t - 1] for t in tiers if 1 <= t <= len(costs))
 
 
 def score(db: Session, session_id: str) -> int:
@@ -191,7 +200,7 @@ def next_hint(db: Session, session: PSession) -> HintResult:
     level = unsolved[0]
     used = int(db.scalar(select(func.count()).select_from(PHint).where(
         PHint.session_id == session.id, PHint.level_key == level)) or 0)
-    costs = content.load_hints().costs
+    costs = hint_costs()
     if used >= len(costs):
         return HintResult(None, level, used, 0, True)
     pair = next(h for h in content.load_hints().hints if h.level == level)

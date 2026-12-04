@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     # PROTEUS game (see docs/PROTEUS_PLAN.md)
     message_limit: int = 30
     max_members: int = 3  # players per team
+    hint_costs: str = "0,0"  # points taken for the first and the second hint of a step; "10,20" makes them cost; "0,0" is free
     yani_gruffness: str = "medium"
     board_public: bool = True
 
@@ -48,6 +49,14 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.0
     llm_json_mode: bool = True  # send response_format=json_object; retried without it when the server answers 400
     llm_verify_tls: bool = True  # false only for an internal endpoint with a self-signed certificate
+
+    @field_validator("hint_costs")
+    @classmethod
+    def _valid_hint_costs(cls, value: str) -> str:
+        parts = [p.strip() for p in value.split(",")]
+        if len(parts) != 2 or not all(p.isdigit() for p in parts):
+            raise ValueError("HINT_COSTS must be two whole numbers separated by a comma, for example 10,20")
+        return ",".join(parts)
 
     @field_validator("llm_base_url")
     @classmethod

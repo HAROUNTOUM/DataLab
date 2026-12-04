@@ -104,7 +104,7 @@ def _state(db: Session, participant: Participant, session: PSession, role: str, 
         "messages_left": max(0, session.message_limit - session.messages_used),
         "flags_found": len(solved), "flags_total": TOTAL_LEVELS, "score": S.score(db, session.id),
         "cooldown_seconds": cooldown_remaining(session),
-        "revealed": sorted(session.revealed or []), "solved": list(solved),
+        "hint_costs": list(S.hint_costs()), "revealed": sorted(session.revealed or []), "solved": list(solved),
         **_timer(db, session, len(solved)),
         "hold_required": human.hold_required(db, participant.id),
     }

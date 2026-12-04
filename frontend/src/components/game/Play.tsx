@@ -52,7 +52,7 @@ export function Play({ state, start }: { state: PlayState; start?: StartInfo }) 
     }
   };
   const askHint = () => hint.mutate(undefined, {
-    onSuccess: (h) => notice(h.exhausted ? "closed" : "deflect", h.exhausted ? "No more hints for the current step." : `Hint used (−${h.cost} points).`),
+    onSuccess: (h) => notice(h.exhausted ? "closed" : "deflect", h.exhausted ? "No more hints for the current step." : h.cost === 0 ? "Hint used. It is free." : `Hint used (−${h.cost} points).`),
     onError: (e) => notice("error", e.message),
   });
 

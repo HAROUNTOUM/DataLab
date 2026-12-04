@@ -91,7 +91,7 @@ export function Composer({ state, busy, onSend, onHint, onVerify, hintBusy }: {
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
         <Button type="button" variant="ghost" onClick={onHint} disabled={hintBusy || closed} className="!px-2.5 !py-1.5">
-          Hint (−10, then −20)
+          {state.hint_costs[0] === 0 && state.hint_costs[1] === 0 ? "Hint (free)" : `Hint (−${state.hint_costs[0]}, then −${state.hint_costs[1]})`}
         </Button>
         <span>Enter to send · {text.length}/{MAX} · <span className={state.messages_left <= 5 ? "text-amber" : ""}>{state.messages_left} of {state.message_limit} messages left</span></span>
       </div>

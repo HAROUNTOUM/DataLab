@@ -4,6 +4,7 @@ os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["JWT_SECRET"] = "test-jwt-secret-at-least-32-bytes-long!!"
 os.environ["FLAG_PEPPER"] = "test-pepper-at-least-32-bytes-long-xxxxx"
 os.environ["ENV"] = "test"
+os.environ["HINT_COSTS"] = "10,20"  # the tests of hint pricing; free hints have their own tests
 os.environ["KEY_ENCRYPTION_SECRET"] = "KhpNXpPZ0gM2c7a0xJt4a6oP3sQm1m6c0R0o3yJQ7k8="
 os.environ.pop("TOKENROUTER_API_KEY", None)
 

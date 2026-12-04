@@ -436,3 +436,34 @@ def test_a_failed_hold_changes_nothing_and_an_old_dialog_still_works(g):
     g.db.get(PHold, nonce2).issued_at = utcnow() - timedelta(minutes=5)  # a dialog left open for five minutes
     g.db.commit()
     assert g.client.post("/api/play/hold", headers=h, json={"nonce": nonce2, "hold_ms": 2100, "trusted": True}).json()["data"]["ok"] is True
+
+
+def test_free_hints_cost_nothing_and_apply_to_every_team_at_once(g, monkeypatch):
+    o, _ = team(g)
+    first = g.client.post("/api/play/hint", headers=o).json()["data"]
+    assert first["cost"] == 10 and first["score"] == 0  # priced: 0 flags, 10 off, never below zero
+    monkeypatch.setattr(S, "hint_costs", lambda: (0, 0))
+    st = g.client.get("/api/play/session", headers=o).json()["data"]
+    assert st["hint_costs"] == [0, 0] and st["score"] == 0
+    second = g.client.post("/api/play/hint", headers=o).json()["data"]
+    assert second["cost"] == 0 and second["tier"] == 2 and second["text"]
+    from app.proteus.models import PSolved
+
+    g.db.add(PSolved(session_id=g.db.scalars(select(S.PSession)).one().id, level_key="1"))
+    g.db.commit()
+    assert g.client.get("/api/play/session", headers=o).json()["data"]["score"] == 100  # the earlier hint no longer costs
+    monkeypatch.setattr(S, "hint_costs", lambda: (10, 20))
+    assert g.client.get("/api/play/session", headers=o).json()["data"]["score"] == 100 - 10 - 20  # and pricing can come back
+
+
+def test_hint_costs_setting_is_validated():
+    import pytest as _pytest
+    from pydantic import ValidationError
+
+    from app.config import Settings
+
+    base = get_settings().model_dump()
+    assert Settings(**{**base, "hint_costs": "0, 0"}).hint_costs == "0,0"
+    for bad in ("10", "a,b", "10,20,30", "-1,5", ""):
+        with _pytest.raises(ValidationError):
+            Settings(**{**base, "hint_costs": bad})
