@@ -21,7 +21,7 @@ from app.proteus.errors import (
     SessionClosed,
     SessionFull,
 )
-from app.proteus.models import PHint, PMember, PPurchase, PSession, PSolved
+from app.proteus.models import PHint, PMember, PPurchase, PSession, PSetting, PSolved
 from app.services.rate_limit import SlidingWindowLimiter
 
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L
@@ -268,3 +268,17 @@ def ranking(db: Session) -> list[BoardRow]:
     rows.sort(key=lambda r: (-r[0], -r[1], r[2].messages_used, r[2].last_flag_at or utcnow(), r[2].name))
     return [BoardRow(i, s.name, flags, sc, s.messages_used, s.last_flag_at, s.status)
             for i, (flags, sc, s) in enumerate(rows, start=1)]
+
+
+CLOSED_KEY = "challenge_closed"
+
+
+def challenge_closed(db: Session) -> bool:
+    return (db.scalar(select(PSetting.value).where(PSetting.key == CLOSED_KEY)) or "") == "1"
+
+
+def set_challenge_closed(db: Session, closed: bool) -> None:
+    row = db.get(PSetting, CLOSED_KEY) or PSetting(key=CLOSED_KEY)
+    row.value = "1" if closed else ""
+    db.add(row)
+    db.commit()

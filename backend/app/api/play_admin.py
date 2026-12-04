@@ -28,6 +28,10 @@ class ScoreIn(StrictModel):
     score: int = Field(ge=0, le=100000)
 
 
+class ClosedIn(StrictModel):
+    closed: bool
+
+
 class ApiKeyIn(StrictModel):
     name: str = Field(min_length=2, max_length=60)
 
@@ -127,6 +131,20 @@ def clear_cooldown(session_id: str, admin: Participant = Depends(require_admin),
     db.add(AuditEvent(participant_id=admin.id, event_type="p_admin_cooldown_cleared", event_data={"session": session.id}))
     db.commit()
     return ApiResponse(success=True, data={"cleared": True})
+
+
+@router.get("/closed")
+def get_closed(_: Participant = Depends(require_admin), db: Session = Depends(get_db)):
+    return ApiResponse(success=True, data={"closed": S.challenge_closed(db)})
+
+
+@router.post("/closed")
+def set_closed(body: ClosedIn, admin: Participant = Depends(require_admin), db: Session = Depends(get_db)):
+    """Close or reopen the challenge for every team at once. Closed: no messages, hints or purchases; results stay readable."""
+    S.set_challenge_closed(db, body.closed)
+    db.add(AuditEvent(participant_id=admin.id, event_type="p_admin_challenge_closed", event_data={"closed": body.closed}))
+    db.commit()
+    return ApiResponse(success=True, data={"closed": body.closed})
 
 
 @router.post("/sessions/{session_id}/score")

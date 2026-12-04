@@ -569,3 +569,19 @@ def test_messages_yani_never_answered_do_not_bring_the_hold_closer(g):
         r = chat(g, o)
         assert r.status_code == 200 and r.json()["data"]["kind"] == "unavailable"  # never "hold_required"
     assert g.client.get("/api/play/session", headers=o).json()["data"]["hold_required"] is False
+
+
+def test_an_organizer_can_close_and_reopen_the_challenge(g):
+    admin = user(g, "adm@example.com", admin=True)
+    o, _ = team(g)
+    assert g.client.post("/api/play-admin/closed", json={"closed": True}, headers=o).status_code in (401, 403)
+    assert g.client.post("/api/play-admin/closed", json={"closed": True}, headers=admin).json()["data"]["closed"] is True
+    assert g.client.get("/api/play-admin/closed", headers=admin).json()["data"]["closed"] is True
+    for method, path in (("post", "/api/play/chat"), ("post", "/api/play/hint"), ("post", "/api/play/messages/buy")):
+        r = getattr(g.client, method)(path, headers=o, **({"json": {"text": "hello"}} if path.endswith("chat") else {}))
+        assert r.status_code == 423 and "closed" in r.json()["error"]
+    st = g.client.get("/api/play/session", headers=o).json()["data"]  # results stay readable
+    assert st["challenge_closed"] is True
+    assert g.client.get("/api/board").status_code == 200
+    g.client.post("/api/play-admin/closed", json={"closed": False}, headers=admin)
+    assert chat(g, o).status_code == 200

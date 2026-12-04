@@ -160,3 +160,11 @@ class PPurchase(Base):
     messages: Mapped[int] = mapped_column(Integer)
     cost: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PSetting(Base):
+    """Switches an organizer flips while the game runs (no redeploy). Today: whether the challenge is closed."""
+    __tablename__ = "p_settings"
+
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[str] = mapped_column(String(200), default="")

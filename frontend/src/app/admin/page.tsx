@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/auth";
-import { useAdminActions, useAdminOverview, useApiKeys, useIncidents, useModelStatus, useSuspects, useTeamMembers } from "@/lib/play";
+import { useAdminActions, useAdminOverview, useApiKeys, useChallengeClosed, useIncidents, useModelStatus, useSuspects, useTeamMembers } from "@/lib/play";
 import { AdminLogin } from "@/components/game/AdminLogin";
 import { Credit } from "@/components/ui/Credit";
 import { TopBar } from "@/components/game/TopBar";
@@ -30,6 +30,7 @@ export default function AdminPage() {
   const apiKeys = useApiKeys(authed);
   const [keyName, setKeyName] = useState("");
   const actions = useAdminActions();
+  const closedState = useChallengeClosed(authed);
   const [teamName, setTeamName] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [count, setCount] = useState("13");
@@ -64,6 +65,23 @@ export default function AdminPage() {
     <TopBar leaveLabel="Sign out" />
     <main id="main" className="mx-auto grid w-full max-w-[1400px] gap-4 p-4">
       <h1 className="text-2xl font-semibold">Organizers</h1>
+
+      <Panel id="challenge" title="Challenge">
+        <div className="flex flex-wrap items-center gap-3 p-4 text-sm">
+          <Tag tone={closedState.data?.closed ? "red" : "green"}>{closedState.data?.closed ? "closed" : "open"}</Tag>
+          <span className="text-muted">{closedState.data?.closed ? "Teams cannot send messages, use hints or buy messages. They can still read their results." : "Teams can play."}</span>
+          <Button
+            variant={closedState.data?.closed ? "ghost" : "danger"}
+            disabled={closedState.data === undefined || actions.setClosed.isPending}
+            onClick={() => {
+              const next = !closedState.data?.closed;
+              if (!next || window.confirm("Close the challenge for every team now? Nobody can send messages, use hints or buy messages until you reopen it.")) actions.setClosed.mutate(next);
+            }}
+          >
+            {closedState.data?.closed ? "Reopen the challenge" : "Close the challenge"}
+          </Button>
+        </div>
+      </Panel>
 
       <Panel id="model" title="Model">
         <div className="flex flex-wrap items-center gap-3 p-4 text-sm">

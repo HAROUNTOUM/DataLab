@@ -85,6 +85,8 @@ export const useAdminOverview = (enabled: boolean) =>
   useQuery({ queryKey: [...keys.admin, "overview"], enabled, refetchInterval: 5000, retry: false, queryFn: () => api.get<AdminRow[]>("/api/play-admin/overview") });
 export const useModelStatus = (enabled: boolean) =>
   useQuery({ queryKey: [...keys.admin, "model"], enabled, retry: false, queryFn: () => api.get<ModelStatus>("/api/play-admin/model") });
+export const useChallengeClosed = (enabled: boolean) =>
+  useQuery({ queryKey: [...keys.admin, "closed"], enabled, retry: false, queryFn: () => api.get<{ closed: boolean }>("/api/play-admin/closed") });
 export const useApiKeys = (enabled: boolean) =>
   useQuery({ queryKey: [...keys.admin, "api-keys"], enabled, retry: false, queryFn: () => api.get<ApiKeyRow[]>("/api/play-admin/api-keys") });
 export const useIncidents = (enabled: boolean) =>
@@ -110,6 +112,7 @@ export function useAdminActions() {
     clear: useMutation({ mutationFn: (id: string) => api.post(`/api/play-admin/sessions/${id}/clear-cooldown`), onSuccess: done }),
     reset: useMutation({ mutationFn: (id: string) => api.post(`/api/play-admin/sessions/${id}/reset`), onSuccess: done }),
     setScore: useMutation({ mutationFn: (v: { id: string; score: number }) => api.post(`/api/play-admin/sessions/${v.id}/score`, { score: v.score }), onSuccess: done }),
+    setClosed: useMutation({ mutationFn: (closed: boolean) => api.post("/api/play-admin/closed", { closed }), onSuccess: done }),
     allow: useMutation({ mutationFn: (id: string) => api.post(`/api/play-admin/suspicion/${id}/allowlist`), onSuccess: done }),
   };
 }

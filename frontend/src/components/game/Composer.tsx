@@ -34,7 +34,8 @@ export function Composer({ state, busy, onSend, onHint, onVerify, hintBusy }: {
 
   const closed = state.status === "closed";
   const cooldown = Math.max(0, Math.ceil((until - now) / 1000));
-  const blocked = closed || cooldown > 0 || state.hold_required;
+  const ended = state.challenge_closed;
+  const blocked = ended || closed || cooldown > 0 || state.hold_required;
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -64,7 +65,9 @@ export function Composer({ state, busy, onSend, onHint, onVerify, hintBusy }: {
   return (
     <form onSubmit={submit} className="border-t border-line bg-ink-850 p-3">
       <AiNotice id="composer" />
-      {closed ? (
+      {ended ? (
+        <p role="status" className="mb-2 border-l-2 border-l-amber bg-amber/[0.06] px-3 py-2 text-sm">The challenge is closed. Thank you for playing! Your results are saved.</p>
+      ) : closed ? (
         <div role="status" className="mb-2 space-y-2 border-l-2 border-l-amber bg-amber/[0.06] px-3 py-2 text-sm">
           <p>Your team has used all {state.message_limit} messages. The session is closed.</p>
           <BuyMessages state={state} emphasis />

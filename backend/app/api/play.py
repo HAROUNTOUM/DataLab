@@ -66,6 +66,12 @@ class ChatIn(StrictModel):
     telemetry: human.Telemetry | None = None
 
 
+def _open(db: Session) -> None:
+    """Organizers can close the challenge: no more messages, hints or purchases. Teams can still read their results."""
+    if S.challenge_closed(db):
+        raise HTTPException(status.HTTP_423_LOCKED, "The challenge is closed. Thank you for playing!")
+
+
 def _member(db: Session, participant: Participant) -> tuple[PSession, str]:
     try:
         session, member = S.require_session(db, participant)
@@ -109,7 +115,7 @@ def _state(db: Session, participant: Participant, session: PSession, role: str, 
         "cooldown_seconds": cooldown_remaining(session),
         "extra": {"size": settings.extra_messages, "cost": settings.extra_messages_cost,
                   "left": max(0, settings.extra_messages_max - S.purchase_count(db, session.id))},
-        "hint_costs": list(S.hint_costs()), "revealed": sorted(session.revealed or []), "solved": list(solved),
+        "challenge_closed": S.challenge_closed(db), "hint_costs": list(S.hint_costs()), "revealed": sorted(session.revealed or []), "solved": list(solved),
         **_timer(db, session, len(solved)),
         "hold_required": human.hold_required(db, participant.id),
     }
@@ -160,6 +166,7 @@ def post_hold(body: HoldIn, participant: Participant = Depends(get_current_parti
 @router.post("/chat")
 def chat(body: ChatIn, participant: Participant = Depends(get_current_participant), db: Session = Depends(get_db),
          settings: Settings = Depends(get_settings), transport=Depends(get_llm_transport)):
+    _open(db)
     session, _ = _member(db, participant)
     if not CHAT_GAP.allow(participant.id):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Slow down.")
@@ -186,6 +193,7 @@ def chat(body: ChatIn, participant: Participant = Depends(get_current_participan
 def buy_messages(participant: Participant = Depends(get_current_participant), db: Session = Depends(get_db),
                  settings: Settings = Depends(get_settings)):
     """Extra messages for points (EXTRA_MESSAGES, EXTRA_MESSAGES_COST, EXTRA_MESSAGES_MAX)."""
+    _open(db)
     session, role = _member(db, participant)
     try:
         S.buy_messages(db, session, participant, size=settings.extra_messages, cost=settings.extra_messages_cost,
@@ -210,6 +218,7 @@ def messages(participant: Participant = Depends(get_current_participant), db: Se
 @router.post("/hint")
 def hint(participant: Participant = Depends(get_current_participant), db: Session = Depends(get_db),
          settings: Settings = Depends(get_settings)):
+    _open(db)
     session, _ = _member(db, participant)
     try:
         res = S.next_hint(db, session)
